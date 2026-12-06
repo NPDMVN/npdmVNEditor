@@ -429,19 +429,33 @@ class DualEditorViewModel @Inject constructor(
             }
             try {
                 val settings = settingsRepository.settings.first()
-                val encodedBytes = withContext(Dispatchers.Default) {
-                    val textToEncode = if (state.format == DataFormat.JSON && state.codecId != "plain") {
-                        rustCore.minifyJson(s.currentText).getOrDefault(s.currentText)
-                    } else {
-                        s.currentText
+                val textSnapshot = sessionMutex.withLock {
+                    val validation = withContext(Dispatchers.Default) { s.validate() }
+                    check(validation.isValid) {
+                        validation.errorMessage ?: "Nội dung không hợp lệ — hủy lưu để bảo vệ tệp!"
                     }
-                    val plainBytes = textToEncode.toByteArray(Charsets.UTF_8)
+                    s.currentText
+                }
+                val encodedBytes = withContext(Dispatchers.Default) {
                     val effectiveId = if (rustCore.hasValidCodecKey(profile, state.codecId)) {
                         state.codecId
                     } else {
                         "plain"
                     }
-                    rustCore.encryptBytes(profile, effectiveId, plainBytes, originalRawBytes)
+                    val textToEncode = if (state.format == DataFormat.JSON && effectiveId != "plain") {
+                        rustCore.minifyJson(textSnapshot).getOrThrow()
+                    } else {
+                        textSnapshot
+                    }
+                    val plainBytes = textToEncode.toByteArray(Charsets.UTF_8)
+                    val encoded = rustCore.encryptBytes(profile, effectiveId, plainBytes, originalRawBytes)
+                    if (effectiveId != "plain") {
+                        val verifyPlain = rustCore.decryptBytes(profile, effectiveId, encoded)
+                        check(verifyPlain.contentEquals(plainBytes)) {
+                            "Kiểm chứng mã hóa ngược thất bại cho ${state.fileName} ($effectiveId) — đã hủy ghi để bảo vệ save!"
+                        }
+                    }
+                    encoded
                 }
 
                 if (state.archivePath != null && state.archiveEntryPath != null) {
@@ -452,13 +466,16 @@ class DualEditorViewModel @Inject constructor(
                             encodedBytes
                         )
                     }
-                    s.markSaved()
+                    val dirtyAfter = sessionMutex.withLock {
+                        s.markSaved()
+                        s.isDirty
+                    }
                     originalRawBytes = encodedBytes
                     _uiState.update {
                         it.copy(
                             isSaving = false,
-                            isDirty = s.isDirty,
-                            statusMessage = "✓ Đã lưu trực tiếp vào tệp backup .skdb (${encodedBytes.size} bytes)!"
+                            isDirty = dirtyAfter,
+                            statusMessage = "✓ Đã mã hóa, kiểm chứng ngược & lưu vào .skdb (${encodedBytes.size} bytes)!"
                         )
                     }
                 } else {
@@ -470,7 +487,10 @@ class DualEditorViewModel @Inject constructor(
                         createRollback = settings.autoBackupBeforeSave
                     ).getOrThrow()
 
-                    s.markSaved()
+                    val dirtyAfter = sessionMutex.withLock {
+                        s.markSaved()
+                        s.isDirty
+                    }
                     originalRawBytes = encodedBytes
 
                     var prefsSyncNote = ""
@@ -481,7 +501,7 @@ class DualEditorViewModel @Inject constructor(
 
                     if (isSkGameData) {
                         formatSyncer.syncGameDataToPlayerPrefs(
-                            gameJsonText = s.currentText,
+                            gameJsonText = textSnapshot,
                             profile = profile,
                             packageName = state.packageName,
                             currentFilePath = state.filePath
@@ -510,11 +530,11 @@ class DualEditorViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isSaving = false,
-                            isDirty = s.isDirty,
+                            isDirty = dirtyAfter,
                             lastRollbackPath = rollbackFile?.absolutePath,
                             newFormatConflict = refreshedConflict,
                             errorMessage = prefsSyncErr,
-                            statusMessage = "✓ Đã mã hóa (${state.codecId.uppercase()}) & xác thực ghi đĩa (${encodedBytes.size} bytes$statSuffix)$prefsSyncNote!"
+                            statusMessage = "✓ Đã mã hóa (${state.codecId.uppercase()}), kiểm chứng ngược & ghi đĩa (${encodedBytes.size} bytes$statSuffix)$prefsSyncNote!"
                         )
                     }
                 }

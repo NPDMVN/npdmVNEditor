@@ -74,13 +74,22 @@ class SoulKnightAdvancedTools @Inject constructor(
     // 1. SAVE HEALTH CHECK & 1-TAP STRUCTURAL REPAIR
     // =========================================================================
     suspend fun auditSaveHealth(scan: QuickModScanResult): SaveHealthReport = withContext(Dispatchers.IO) {
+        val lang = AppLocaleHolder.current
         val items = mutableListOf<SaveHealthItem>()
         if (!scan.hasRoot) {
-            items += SaveHealthItem("Quyền Root", "Chưa có quyền Root để kiểm tra dữ liệu.", HealthSeverity.CRITICAL)
+            items += SaveHealthItem(
+                bi("Quyền Root", "Root Access", lang),
+                bi("Chưa có quyền Root để kiểm tra dữ liệu.", "Root access is required to inspect save files.", lang),
+                HealthSeverity.CRITICAL
+            )
             return@withContext SaveHealthReport(scan.selectedUid, items)
         }
         val bundle = loadSoulKnightBundle() ?: run {
-            items += SaveHealthItem("Profile", "Không tìm thấy profile Soul Knight.", HealthSeverity.CRITICAL)
+            items += SaveHealthItem(
+                "Profile",
+                bi("Không tìm thấy profile Soul Knight.", "Built-in Soul Knight profile not found.", lang),
+                HealthSeverity.CRITICAL
+            )
             return@withContext SaveHealthReport(scan.selectedUid, items)
         }
         val profile = bundle.profile
@@ -90,16 +99,25 @@ class SoulKnightAdvancedTools @Inject constructor(
 
         // Check 1: Default no-UID shadow files alongside logged-in UID
         if (uid.isNotBlank() && scan.defaultShadowFiles.isNotEmpty()) {
+            val preview = "${scan.defaultShadowFiles.take(4).joinToString(", ")}${if (scan.defaultShadowFiles.size > 4) "…" else ""}"
             items += SaveHealthItem(
-                title = "Phát hiện ${scan.defaultShadowFiles.size} file mặc định không UID",
-                detail = "Tồn tại song song với UID $uid: ${scan.defaultShadowFiles.take(4).joinToString(", ")}${if (scan.defaultShadowFiles.size > 4) "…" else ""}. App đã tự khóa tránh chạm vào các file này — lưu ý không sửa tay chúng!",
+                title = bi(
+                    "Phát hiện ${scan.defaultShadowFiles.size} file mặc định không UID",
+                    "Detected ${scan.defaultShadowFiles.size} default no-UID shadow file(s)",
+                    lang
+                ),
+                detail = bi(
+                    "Tồn tại song song với UID $uid: $preview. App đã tự khóa tránh chạm vào các file này — lưu ý không sửa tay chúng!",
+                    "Coexisting alongside UID $uid: $preview. Quick Mod strictly locks away from these files — avoid editing them manually!",
+                    lang
+                ),
                 severity = HealthSeverity.WARNING,
                 autoFixable = false
             )
         } else if (uid.isNotBlank()) {
             items += SaveHealthItem(
-                title = "Khóa đúng UID $uid",
-                detail = "Không có tệp shard mặc định không UID gây nhầm lẫn.",
+                title = bi("Khóa đúng UID $uid", "Locked strictly to UID $uid", lang),
+                detail = bi("Không có tệp shard mặc định không UID gây nhầm lẫn.", "No conflicting default no-UID shard files found.", lang),
                 severity = HealthSeverity.OK
             )
         }
@@ -114,8 +132,8 @@ class SoulKnightAdvancedTools @Inject constructor(
                 gameObj = json.parseToJsonElement(text) as? JsonObject
             }.onFailure { err ->
                 items += SaveHealthItem(
-                    title = "game.data lỗi giải mã",
-                    detail = err.message ?: "Không đọc được game.data",
+                    title = bi("game.data lỗi giải mã", "Failed to decrypt game.data", lang),
+                    detail = err.message ?: bi("Không đọc được game.data", "Unable to read game.data", lang),
                     severity = HealthSeverity.CRITICAL
                 )
             }
@@ -135,7 +153,7 @@ class SoulKnightAdvancedTools @Inject constructor(
 
             val gemIssues = mutableListOf<String>()
             if (gems != lastGems) gemIssues += "gems ($gems) ≠ lastGems ($lastGems)"
-            if (varGems != 0L) gemIssues += "varGems = $varGems (nên là 0)"
+            if (varGems != 0L) gemIssues += "varGems = $varGems (expected 0)"
             if (cumGems < gems) gemIssues += "cumulativeGems ($cumGems) < gems ($gems)"
             if (prefsGems != null && prefsGems != gems) gemIssues += "playerprefs gems ($prefsGems) ≠ game.data ($gems)"
             if (prefsLast != null && prefsLast != gems) gemIssues += "playerprefs last_gems ($prefsLast) ≠ $gems"
@@ -144,23 +162,35 @@ class SoulKnightAdvancedTools @Inject constructor(
 
             if (gemIssues.isNotEmpty()) {
                 items += SaveHealthItem(
-                    title = "Lệch đồng bộ Đá quý (game.data ↔ playerprefs.xml)",
+                    title = bi(
+                        "Lệch đồng bộ Đá quý (game.data ↔ playerprefs.xml)",
+                        "Gems sync mismatch (game.data ↔ playerprefs.xml)",
+                        lang
+                    ),
                     detail = gemIssues.joinToString("; "),
                     severity = HealthSeverity.CRITICAL,
                     autoFixable = true
                 )
             } else {
                 items += SaveHealthItem(
-                    title = "Đồng bộ Đá quý chuẩn ($gems Gems)",
-                    detail = "gems == lastGems, varGems == 0, cumulativeGems ≥ gems khớp cả 2 nơi.",
+                    title = bi("Đồng bộ Đá quý chuẩn ($gems Gems)", "Gems synced cleanly ($gems Gems)", lang),
+                    detail = bi(
+                        "gems == lastGems, varGems == 0, cumulativeGems ≥ gems khớp cả 2 nơi.",
+                        "gems == lastGems, varGems == 0, and cumulativeGems ≥ gems match in both files.",
+                        lang
+                    ),
                     severity = HealthSeverity.OK
                 )
             }
 
             if (fishChips > 100L) {
                 items += SaveHealthItem(
-                    title = "Cá khô (Fish Chips) = $fishChips",
-                    detail = "Cá khô cao bất thường so với tài khoản chưa nạp có thể bị máy chủ đối chiếu biên lai IAP khi tải Cloud.",
+                    title = bi("Cá khô (Fish Chips) = $fishChips", "Fish Chips = $fishChips", lang),
+                    detail = bi(
+                        "Cá khô cao bất thường so với tài khoản chưa nạp có thể bị máy chủ đối chiếu biên lai IAP khi tải Cloud.",
+                        "Unusually high Fish Chips without real-money receipts may trigger IAP checks on Cloud upload.",
+                        lang
+                    ),
                     severity = HealthSeverity.WARNING,
                     autoFixable = false
                 )
@@ -170,15 +200,23 @@ class SoulKnightAdvancedTools @Inject constructor(
             val overMaxHeroes = heroLevels?.entries?.filter { (_, v) -> ((v as? JsonPrimitive)?.intOrNull ?: 0) > 7 }.orEmpty()
             if (overMaxHeroes.isNotEmpty()) {
                 items += SaveHealthItem(
-                    title = "${overMaxHeroes.size} nhân vật vượt trần cấp Lv.7",
-                    detail = "Trần hợp lệ của Soul Knight là Lv.7 — có thể bấm sửa tự động để hạ về đúng Lv.7.",
+                    title = bi(
+                        "${overMaxHeroes.size} nhân vật vượt trần cấp Lv.7",
+                        "${overMaxHeroes.size} hero(es) exceed legit Lv.7 cap",
+                        lang
+                    ),
+                    detail = bi(
+                        "Trần hợp lệ của Soul Knight là Lv.7 — có thể bấm sửa tự động để hạ về đúng Lv.7.",
+                        "Legitimate max hero level in Soul Knight is Lv.7 — tap Auto-Repair to clamp back to Lv.7.",
+                        lang
+                    ),
                     severity = HealthSeverity.CRITICAL,
                     autoFixable = true
                 )
             } else {
                 items += SaveHealthItem(
-                    title = "Cấp độ nhân vật hợp lệ (≤ Lv.7)",
-                    detail = "Không có nhân vật nào vượt ngưỡng chuẩn game.",
+                    title = bi("Cấp độ nhân vật hợp lệ (≤ Lv.7)", "Hero levels valid (≤ Lv.7)", lang),
+                    detail = bi("Không có nhân vật nào vượt ngưỡng chuẩn game.", "No heroes exceed legitimate game level caps.", lang),
                     severity = HealthSeverity.OK
                 )
             }
@@ -194,11 +232,19 @@ class SoulKnightAdvancedTools @Inject constructor(
                 val itObj = json.parseToJsonElement(text) as? JsonObject ?: return@runCatching
 
                 val mats = itObj["materials"] as? JsonObject
-                val badMats = mats?.keys?.filter { it == "material_bp_point" || it.startsWith("material_activity_coin") }.orEmpty()
+                val badMats = mats?.keys?.filter { isForbiddenServerMaterial(it) }.orEmpty()
                 if (badMats.isNotEmpty()) {
                     items += SaveHealthItem(
-                        title = "Có ${badMats.size} vật phẩm BP/sự kiện server trong kho",
-                        detail = "Khóa: ${badMats.joinToString(", ")} — nên xóa để tránh lệch kiểm tra sự kiện server.",
+                        title = bi(
+                            "Có ${badMats.size} vật phẩm BP/sự kiện/chưa phát hành trong kho",
+                            "Found ${badMats.size} BP/event/unreleased material(s)",
+                            lang
+                        ),
+                        detail = bi(
+                            "Khóa: ${badMats.joinToString(", ")} — nên xóa để tránh lệch kiểm tra máy chủ (BP, xu sự kiện hoặc nguyên liệu Tu Luyện Đại Sư chưa mở bán ở 8.8.1).",
+                            "Keys: ${badMats.joinToString(", ")} — remove to avoid server mismatch (BP, event coins, or unreleased 8.8.1 Master Advancement materials).",
+                            lang
+                        ),
                         severity = HealthSeverity.WARNING,
                         autoFixable = true
                     )
@@ -211,22 +257,70 @@ class SoulKnightAdvancedTools @Inject constructor(
                 } ?: 0
                 if (badDurability > 0) {
                     items += SaveHealthItem(
-                        title = "$badDurability trang sức có độ bền > 100",
-                        detail = "Độ bền tối đa hợp lệ trong game là 100 — nên chuẩn hóa về 100.",
+                        title = bi(
+                            "$badDurability trang sức có độ bền > 100",
+                            "$badDurability jewelry item(s) have durability > 100",
+                            lang
+                        ),
+                        detail = bi(
+                            "Độ bền tối đa hợp lệ trong game là 100 — nên chuẩn hóa về 100.",
+                            "Legitimate maximum durability is 100 — normalize back to 100.",
+                            lang
+                        ),
                         severity = HealthSeverity.WARNING,
                         autoFixable = true
                     )
                 }
 
-                if (badMats.isEmpty() && badDurability == 0) {
+                val mythicArr = itObj["mythicWeapons"] as? JsonArray
+                val mythicIds = mythicArr?.mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.intOrNull }.orEmpty()
+                val dupMythicCount = mythicIds.size - mythicIds.toSet().size
+                val invalidMythicIds = mythicIds.filter { it < 0 || it > 27 }.distinct()
+                if (dupMythicCount > 0 || invalidMythicIds.isNotEmpty()) {
+                    val reasons = mutableListOf<String>()
+                    if (dupMythicCount > 0) reasons += bi("trùng $dupMythicCount bản ghi", "$dupMythicCount duplicate(s)", lang)
+                    if (invalidMythicIds.isNotEmpty()) reasons += bi(
+                        "ID không tồn tại ở 8.8.1: ${invalidMythicIds.joinToString(", ")}",
+                        "invalid 8.8.1 ID(s): ${invalidMythicIds.joinToString(", ")}",
+                        lang
+                    )
                     items += SaveHealthItem(
-                        title = "Kho đồ & Trang sức (${File(t.itemFile).name}) sạch",
-                        detail = "Không có vật phẩm BP/sự kiện bất hợp lệ, độ bền trang sức chuẩn ≤ 100.",
+                        title = bi(
+                            "Danh sách Vũ khí Thần thoại có lỗi (${reasons.joinToString("; ")})",
+                            "Mythic Weapons list has issues (${reasons.joinToString("; ")})",
+                            lang
+                        ),
+                        detail = bi(
+                            "Soul Knight 8.8.1 có đúng 28 vũ khí Thần thoại (ID 0..27) — nên chuẩn hóa loại trùng và xóa ID ảo.",
+                            "Soul Knight 8.8.1 has exactly 28 Mythic Weapons (IDs 0..27) — auto-repair deduplicates and strips phantom IDs.",
+                            lang
+                        ),
+                        severity = HealthSeverity.WARNING,
+                        autoFixable = true
+                    )
+                }
+
+                if (badMats.isEmpty() && badDurability == 0 && dupMythicCount == 0 && invalidMythicIds.isEmpty()) {
+                    items += SaveHealthItem(
+                        title = bi(
+                            "Kho đồ, Thần thoại & Trang sức (${File(t.itemFile).name}) sạch",
+                            "Inventory, Mythic & Jewelry (${File(t.itemFile).name}) clean",
+                            lang
+                        ),
+                        detail = bi(
+                            "Không có vật phẩm BP/sự kiện/chưa phát hành, 28 Thần thoại chuẩn (0..27), độ bền trang sức ≤ 100.",
+                            "No BP/event/unreleased materials, valid Mythic IDs (0..27), and jewelry durability ≤ 100.",
+                            lang
+                        ),
                         severity = HealthSeverity.OK
                     )
                 }
             }.onFailure { err ->
-                items += SaveHealthItem("Lỗi đọc item_data", err.message.orEmpty(), HealthSeverity.CRITICAL)
+                items += SaveHealthItem(
+                    bi("Lỗi đọc item_data", "Failed to read item_data", lang),
+                    err.message.orEmpty(),
+                    HealthSeverity.CRITICAL
+                )
             }
         }
 
@@ -248,23 +342,137 @@ class SoulKnightAdvancedTools @Inject constructor(
 
                 if (overflowKeys.isNotEmpty() || missingType) {
                     val reasons = mutableListOf<String>()
-                    if (overflowKeys.isNotEmpty()) reasons += "${overflowKeys.size} chỉ số tầng tràn số (> 10.000)"
-                    if (missingType) reasons += "thiếu trường \$type chuẩn Newtonsoft.Json"
+                    if (overflowKeys.isNotEmpty()) reasons += bi(
+                        "${overflowKeys.size} chỉ số tầng tràn số (> 10.000)",
+                        "${overflowKeys.size} floor stat(s) overflow (> 10,000)",
+                        lang
+                    )
+                    if (missingType) reasons += bi(
+                        "thiếu trường \$type chuẩn Newtonsoft.Json",
+                        "missing Newtonsoft.Json \$type metadata",
+                        lang
+                    )
                     items += SaveHealthItem(
-                        title = "Cấu trúc statistic cần chuẩn hóa",
+                        title = bi("Cấu trúc statistic cần chuẩn hóa", "statistic structure needs repair", lang),
                         detail = reasons.joinToString("; "),
                         severity = HealthSeverity.WARNING,
                         autoFixable = true
                     )
                 } else {
                     items += SaveHealthItem(
-                        title = "Thống kê & Bàn Rèn (${File(t.statisticFile).name}) chuẩn",
-                        detail = "Không bị tràn số tầng, đầy đủ \$type chuẩn Soul Knight 8.x.",
+                        title = bi(
+                            "Thống kê & Bàn Rèn (${File(t.statisticFile).name}) chuẩn",
+                            "Statistics & Forge Table (${File(t.statisticFile).name}) healthy",
+                            lang
+                        ),
+                        detail = bi(
+                            "Không bị tràn số tầng, đầy đủ \$type chuẩn Soul Knight 8.x.",
+                            "No floor overflow and valid Soul Knight 8.x \$type metadata.",
+                            lang
+                        ),
                         severity = HealthSeverity.OK
                     )
                 }
             }.onFailure { err ->
-                items += SaveHealthItem("Lỗi đọc statistic", err.message.orEmpty(), HealthSeverity.CRITICAL)
+                items += SaveHealthItem(
+                    bi("Lỗi đọc statistic", "Failed to read statistic", lang),
+                    err.message.orEmpty(),
+                    HealthSeverity.CRITICAL
+                )
+            }
+        }
+
+        // Check 5: season_data_<UID>_
+        if (t.seasonFile != null) {
+            val codec = if (isModernPath(t.seasonFile)) "sk_aes_v2" else "sk_des_default"
+            runCatching {
+                val raw = rootBackend.readBytes(t.seasonFile).getOrThrow()
+                val text = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                val sObj = json.parseToJsonElement(text) as? JsonObject ?: return@runCatching
+                val coin = (sObj["coin"] as? JsonPrimitive)?.longOrNull ?: 0L
+                val cumCoin = (sObj["cumulativeCoinCount"] as? JsonPrimitive)?.longOrNull ?: 0L
+                if (cumCoin < coin) {
+                    items += SaveHealthItem(
+                        title = bi("Lệch tổng Xu Mùa giải tích lũy", "Season Coin cumulative mismatch", lang),
+                        detail = "cumulativeCoinCount ($cumCoin) < coin ($coin)",
+                        severity = HealthSeverity.WARNING,
+                        autoFixable = true
+                    )
+                } else {
+                    items += SaveHealthItem(
+                        title = bi("Mùa giải (${File(t.seasonFile).name}) chuẩn", "Season Data (${File(t.seasonFile).name}) healthy", lang),
+                        detail = bi(
+                            "Xu mùa giải ($coin) ≤ tổng tích lũy ($cumCoin).",
+                            "Season coins ($coin) ≤ cumulative total ($cumCoin).",
+                            lang
+                        ),
+                        severity = HealthSeverity.OK
+                    )
+                }
+            }.onFailure { err ->
+                items += SaveHealthItem(
+                    bi("Lỗi đọc season_data", "Failed to read season_data", lang),
+                    err.message.orEmpty(),
+                    HealthSeverity.CRITICAL
+                )
+            }
+        }
+
+        // Check 6: escape_season_data_<UID>_
+        if (t.escapeSeasonFile != null) {
+            val codec = if (isModernPath(t.escapeSeasonFile)) "sk_aes_v2" else "sk_des_default"
+            runCatching {
+                val raw = rootBackend.readBytes(t.escapeSeasonFile).getOrThrow()
+                val text = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                val eObj = json.parseToJsonElement(text) as? JsonObject ?: return@runCatching
+                val money = (eObj["money"] as? JsonPrimitive)?.longOrNull ?: 0L
+                val totalEarned = (eObj["totalIronMoneyEarned"] as? JsonPrimitive)?.longOrNull ?: 0L
+                val nullDeathBox = eObj["deathBox"] !is JsonObject
+                val bagSlots = ((eObj["playerBag"] as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
+                val whSlots = ((eObj["warehouse"] as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
+                val safeSlots = ((eObj["safeSlots"] as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
+
+                val fixableReasons = mutableListOf<String>()
+                if (nullDeathBox) fixableReasons += bi("deathBox bị null", "deathBox is null", lang)
+                if (totalEarned < money) fixableReasons += "totalIronMoneyEarned ($totalEarned) < money ($money)"
+
+                if (fixableReasons.isNotEmpty()) {
+                    items += SaveHealthItem(
+                        title = bi("Đảo Điên (${File(t.escapeSeasonFile).name}) cần chuẩn hóa", "Escape Save (${File(t.escapeSeasonFile).name}) needs repair", lang),
+                        detail = fixableReasons.joinToString("; "),
+                        severity = HealthSeverity.WARNING,
+                        autoFixable = true
+                    )
+                }
+                if (bagSlots > 70 || whSlots > 320 || safeSlots > 2) {
+                    items += SaveHealthItem(
+                        title = bi("Sức chứa Đảo Điên vượt trần chuẩn game", "Escape storage exceeds legit game caps", lang),
+                        detail = bi(
+                            "Hiện tại: Túi $bagSlots / Kho $whSlots / Két $safeSlots (mức nâng cấp hợp lệ 8.8.1: 70 / 320 / 2). App giữ nguyên để không làm mất vật phẩm đang nằm trong ô thừa.",
+                            "Current: Bag $bagSlots / Warehouse $whSlots / Safe $safeSlots (legit 8.8.1 max: 70 / 320 / 2). Kept untouched so stored items are never lost.",
+                            lang
+                        ),
+                        severity = HealthSeverity.WARNING,
+                        autoFixable = false
+                    )
+                }
+                if (fixableReasons.isEmpty() && bagSlots <= 70 && whSlots <= 320 && safeSlots <= 2) {
+                    items += SaveHealthItem(
+                        title = bi("Đảo Điên (${File(t.escapeSeasonFile).name}) chuẩn 8.8.1", "Escape Save (${File(t.escapeSeasonFile).name}) healthy (8.8.1)", lang),
+                        detail = bi(
+                            "Tiền sắt ($money), deathBox hợp lệ, sức chứa ($bagSlots/$whSlots/$safeSlots) trong trần chuẩn game.",
+                            "Iron Money ($money), valid deathBox, and storage ($bagSlots/$whSlots/$safeSlots) within legit caps.",
+                            lang
+                        ),
+                        severity = HealthSeverity.OK
+                    )
+                }
+            }.onFailure { err ->
+                items += SaveHealthItem(
+                    bi("Lỗi đọc escape_season_data", "Failed to read escape_season_data", lang),
+                    err.message.orEmpty(),
+                    HealthSeverity.CRITICAL
+                )
             }
         }
 
@@ -333,8 +541,8 @@ class SoulKnightAdvancedTools @Inject constructor(
                 var changed = false
 
                 val mats = itObj?.get("materials") as? JsonObject
-                if (mats != null && mats.keys.any { it == "material_bp_point" || it.startsWith("material_activity_coin") }) {
-                    val cleaned = JsonObject(mats.filterKeys { it != "material_bp_point" && !it.startsWith("material_activity_coin") })
+                if (mats != null && mats.keys.any { isForbiddenServerMaterial(it) }) {
+                    val cleaned = JsonObject(mats.filterKeys { !isForbiddenServerMaterial(it) })
                     doc = rustCore.patchJsonPath(doc, "$.materials", cleaned)
                     changed = true
                 }
@@ -348,6 +556,26 @@ class SoulKnightAdvancedTools @Inject constructor(
                     doc = rustCore.patchJsonPath(doc, "$.jewelryData", fixedJew)
                     changed = true
                 }
+                val mythicArr = itObj?.get("mythicWeapons") as? JsonArray
+                if (mythicArr != null) {
+                    val ids = mythicArr.mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.intOrNull }
+                    val hasDupOrBad = (ids.size != ids.toSet().size) || ids.any { it < 0 || it > 27 }
+                    if (hasDupOrBad) {
+                        val deduped = linkedMapOf<Int, JsonObject>()
+                        for (el in mythicArr) {
+                            val o = el as? JsonObject ?: continue
+                            val id = (o["id"] as? JsonPrimitive)?.intOrNull ?: continue
+                            if (id !in 0..27) continue
+                            val lvl = ((o["level"] as? JsonPrimitive)?.intOrNull ?: 1).coerceIn(1, 3)
+                            val prevLvl = (deduped[id]?.get("level") as? JsonPrimitive)?.intOrNull ?: 0
+                            if (lvl >= prevLvl) {
+                                deduped[id] = JsonObject(o + ("id" to JsonPrimitive(id)) + ("level" to JsonPrimitive(lvl)))
+                            }
+                        }
+                        doc = rustCore.patchJsonPath(doc, "$.mythicWeapons", JsonArray(deduped.values.toList()))
+                        changed = true
+                    }
+                }
 
                 if (changed) {
                     val minified = validateAndMinify(doc, fileName)
@@ -355,7 +583,7 @@ class SoulKnightAdvancedTools @Inject constructor(
                     val snap = rootBackend.writeBytesTransactional(t.itemFile, encoded, null, createRollback = true).getOrThrow()
                     if (snap != null) rollbacks += RollbackEntry(t.itemFile, snap.absolutePath)
                     fixedFiles++
-                    summary += "✓ Đã làm sạch vật phẩm BP/sự kiện & chuẩn hóa độ bền Trang sức = 100"
+                    summary += "✓ Đã làm sạch kho đồ (BP/sự kiện/chưa phát hành), chuẩn hóa Thần thoại (0..27) & độ bền Trang sức = 100"
                 }
             }
 
@@ -398,6 +626,62 @@ class SoulKnightAdvancedTools @Inject constructor(
                     if (snap != null) rollbacks += RollbackEntry(t.statisticFile, snap.absolutePath)
                     fixedFiles++
                     summary += "✓ Chuẩn hóa chỉ số tầng & \$type trong $fileName"
+                }
+            }
+
+            // 4. Repair season_data_<UID>_
+            if (t.seasonFile != null) {
+                val fileName = File(t.seasonFile).name
+                val codec = if (isModernPath(t.seasonFile)) "sk_aes_v2" else "sk_des_default"
+                val raw = rootBackend.readBytes(t.seasonFile).getOrThrow()
+                var doc = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                val sObj = json.parseToJsonElement(doc) as? JsonObject
+                if (sObj != null) {
+                    val coin = (sObj["coin"] as? JsonPrimitive)?.longOrNull ?: 0L
+                    val cumCoin = (sObj["cumulativeCoinCount"] as? JsonPrimitive)?.longOrNull ?: 0L
+                    if (cumCoin < coin) {
+                        doc = rustCore.patchJsonPath(doc, "$.cumulativeCoinCount", JsonPrimitive(coin))
+                        val minified = validateAndMinify(doc, fileName)
+                        val encoded = encryptAndVerify(profile, codec, minified, raw, fileName)
+                        val snap = rootBackend.writeBytesTransactional(t.seasonFile, encoded, null, createRollback = true).getOrThrow()
+                        if (snap != null) rollbacks += RollbackEntry(t.seasonFile, snap.absolutePath)
+                        fixedFiles++
+                        summary += "✓ Cân bằng cumulativeCoinCount ≥ coin trong $fileName"
+                    }
+                }
+            }
+
+            // 5. Repair escape_season_data_<UID>_
+            if (t.escapeSeasonFile != null) {
+                val fileName = File(t.escapeSeasonFile).name
+                val codec = if (isModernPath(t.escapeSeasonFile)) "sk_aes_v2" else "sk_des_default"
+                val raw = rootBackend.readBytes(t.escapeSeasonFile).getOrThrow()
+                var doc = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                val eObj = json.parseToJsonElement(doc) as? JsonObject
+                if (eObj != null) {
+                    var changed = false
+                    val money = (eObj["money"] as? JsonPrimitive)?.longOrNull ?: 0L
+                    val totalEarned = (eObj["totalIronMoneyEarned"] as? JsonPrimitive)?.longOrNull ?: 0L
+                    if (totalEarned < money) {
+                        doc = rustCore.patchJsonPath(doc, "$.totalIronMoneyEarned", JsonPrimitive(money))
+                        changed = true
+                    }
+                    if (eObj["deathBox"] !is JsonObject) {
+                        doc = rustCore.patchJsonPath(
+                            doc,
+                            "$.deathBox",
+                            json.parseToJsonElement(SoulKnightQuickPatchEngine.DEFAULT_ESCAPE_DEATHBOX_JSON)
+                        )
+                        changed = true
+                    }
+                    if (changed) {
+                        val minified = validateAndMinify(doc, fileName)
+                        val encoded = encryptAndVerify(profile, codec, minified, raw, fileName)
+                        val snap = rootBackend.writeBytesTransactional(t.escapeSeasonFile, encoded, null, createRollback = true).getOrThrow()
+                        if (snap != null) rollbacks += RollbackEntry(t.escapeSeasonFile, snap.absolutePath)
+                        fixedFiles++
+                        summary += "✓ Chuẩn hóa deathBox & totalIronMoneyEarned trong $fileName"
+                    }
                 }
             }
 
@@ -640,11 +924,14 @@ class SoulKnightAdvancedTools @Inject constructor(
 
                     (obj["materials"] as? JsonObject)?.let { m ->
                         val cleaned = m.entries
-                            .filter { (k, _) -> k != "material_bp_point" && !k.startsWith("material_activity_coin") }
+                            .filter { (k, _) -> !isForbiddenServerMaterial(k) }
                             .associate { (k, _) ->
                                 val qty = when {
                                     k.startsWith("material_tape_") || k.startsWith("material_zongzi_leaf_") -> 1
-                                    k.startsWith("material_c") || k.startsWith("material_skill_") || k.startsWith("material_skin_fragment_") -> 20
+                                    k.startsWith("material_c") ||
+                                        k.startsWith("material_skill_") ||
+                                        k.startsWith("material_skin_fragment_") ||
+                                        k.startsWith("material_mech_fragment_") -> 20
                                     k == "material_jewelry_fragment" -> 99
                                     else -> 500
                                 }
@@ -680,9 +967,13 @@ class SoulKnightAdvancedTools @Inject constructor(
 
                     (obj["mythicWeapons"] as? JsonArray)?.let { mw ->
                         val norm = mw.mapNotNull { el ->
-                            val id = ((el as? JsonObject)?.get("id") as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
-                            JsonObject(mapOf("id" to JsonPrimitive(id), "level" to JsonPrimitive(3)))
-                        }
+                            ((el as? JsonObject)?.get("id") as? JsonPrimitive)?.intOrNull
+                        }.filter { it >= 0 }
+                            .distinct()
+                            .sorted()
+                            .map { id ->
+                                JsonObject(mapOf("id" to JsonPrimitive(id), "level" to JsonPrimitive(3)))
+                            }
                         if (norm.isNotEmpty()) {
                             extracted["mythic_weapons_all"] = JsonArray(norm)
                             details += "Vũ khí Thần thoại: ${norm.size}"
@@ -802,6 +1093,50 @@ class SoulKnightAdvancedTools @Inject constructor(
                 }
             }
 
+            // 7. escape_season_data (Maps, Beacons, Heroes, NPCs, Craft Blueprints, Upgrades)
+            t.escapeSeasonFile?.let { path ->
+                val codec = if (isModernPath(path)) "sk_aes_v2" else "sk_des_default"
+                runCatching {
+                    val raw = rootBackend.readBytes(path).getOrThrow()
+                    val obj = json.parseToJsonElement(rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)) as? JsonObject
+                        ?: return@runCatching
+                    (obj["visitedEscapeSceneNames"] as? JsonArray)?.takeIf { it.isNotEmpty() }?.let {
+                        extracted["escape_scenes_all"] = it
+                        details += "Bản đồ Đảo Điên: ${it.size}"
+                    }
+                    (obj["activatedBeacons"] as? JsonArray)?.takeIf { it.isNotEmpty() }?.let {
+                        extracted["escape_beacons_all"] = it
+                    }
+                    (obj["unlockedHeroes"] as? JsonArray)?.takeIf { it.isNotEmpty() }?.let {
+                        extracted["escape_heroes_all"] = it
+                    }
+                    (obj["rescuedNpcIds"] as? JsonArray)?.takeIf { it.isNotEmpty() }?.let {
+                        extracted["escape_npcs_all"] = it
+                    }
+                    (obj["unlockedCraftBlueprintIds"] as? JsonArray)?.takeIf { it.isNotEmpty() }?.let {
+                        extracted["escape_craft_blueprints_all"] = it
+                        details += "Bản vẽ chế tạo Đảo Điên: ${it.size}"
+                    }
+                    (obj["upgradeBlueprints"] as? JsonArray)?.takeIf { it.isNotEmpty() }?.let { arr ->
+                        val norm = JsonArray(arr.mapNotNull { el ->
+                            val o = el as? JsonObject ?: return@mapNotNull null
+                            val id = (o["id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+                            JsonObject(
+                                mapOf(
+                                    "id" to JsonPrimitive(id),
+                                    "started" to JsonPrimitive(false),
+                                    "completed" to JsonPrimitive(true),
+                                    "elapsedGameTimeSeconds" to JsonPrimitive(0.0)
+                                )
+                            )
+                        })
+                        if (norm.isNotEmpty()) {
+                            extracted["escape_upgrade_blueprints_all"] = norm
+                        }
+                    }
+                }
+            }
+
             check(extracted.isNotEmpty()) { "Không trích xuất được vật phẩm mới nào từ save hiện tại" }
             val info = profileRepository.savePresetOverrideMap(profile.id, extracted).getOrThrow()
             PresetExtractResult(
@@ -842,4 +1177,17 @@ class SoulKnightAdvancedTools @Inject constructor(
 
     private fun isModernPath(path: String): Boolean =
         path.endsWith(".data.new", ignoreCase = true) || path.endsWith(".data.rij", ignoreCase = true)
+
+    companion object {
+        private val UNRELEASED_MASTER_MAT_REGEX =
+            Regex("^material_c\\d+_(?:master_insight|master_inspiration|mentor_wish)$")
+
+        internal fun isForbiddenServerMaterial(key: String): Boolean =
+            key == "material_bp_point" ||
+                key.startsWith("material_activity_coin") ||
+                key == "material_master_insight" ||
+                key == "material_master_enlightenment" ||
+                key == "material_mentor_wish" ||
+                UNRELEASED_MASTER_MAT_REGEX.matches(key)
+    }
 }

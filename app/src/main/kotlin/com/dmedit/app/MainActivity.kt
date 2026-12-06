@@ -52,6 +52,7 @@ import com.dmedit.feature.explorer.ExplorerScreen
 import com.dmedit.feature.settings.SettingsScreen
 import com.dmedit.feature.spoofer.SpooferScreen
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
 
 private enum class MainTab(val labelVi: String, val labelEn: String, val icon: ImageVector) {
@@ -78,12 +79,17 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
+    private val incomingBackupUriFlow = MutableStateFlow<Uri?>(null)
+
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestAllFilesAccessIfNeeded()
 
         val incomingUri = if (intent?.action == Intent.ACTION_VIEW) intent.data else null
+        if (incomingUri != null) {
+            incomingBackupUriFlow.value = incomingUri
+        }
         val initialTab = if (incomingUri != null) MainTab.BACKUPS else MainTab.QUICK_MOD
 
         setContent {
@@ -92,6 +98,7 @@ class MainActivity : ComponentActivity() {
                     settingsRepository.settings.collect { }
                 }
                 val lang by AppLocaleHolder.language.collectAsStateWithLifecycle()
+                val liveIncomingUri by incomingBackupUriFlow.collectAsStateWithLifecycle()
                 val windowSizeClass = calculateWindowSizeClass(this)
                 val isWideScreen = windowSizeClass.widthSizeClass == WindowWidthSizeClass.Expanded ||
                     windowSizeClass.widthSizeClass == WindowWidthSizeClass.Medium
@@ -99,11 +106,22 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     DmeditRootApp(
                         initialTab = initialTab,
-                        initialIncomingBackupUri = incomingUri,
+                        incomingBackupUri = liveIncomingUri,
+                        onIncomingBackupUriConsumed = { incomingBackupUriFlow.value = null },
                         isWideScreen = isWideScreen,
                         lang = lang
                     )
                 }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_VIEW) {
+            intent.data?.let { uri ->
+                incomingBackupUriFlow.value = uri
             }
         }
     }
@@ -125,13 +143,20 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun DmeditRootApp(
     initialTab: MainTab,
-    initialIncomingBackupUri: Uri?,
+    incomingBackupUri: Uri?,
+    onIncomingBackupUriConsumed: () -> Unit,
     isWideScreen: Boolean,
     lang: AppLanguage
 ) {
     var activeTab by rememberSaveable { mutableStateOf(initialTab) }
-    var pendingBackupUri by remember { mutableStateOf(initialIncomingBackupUri) }
     var editorTarget by remember { mutableStateOf<EditorTarget?>(null) }
+
+    LaunchedEffect(incomingBackupUri) {
+        if (incomingBackupUri != null) {
+            editorTarget = null
+            activeTab = MainTab.BACKUPS
+        }
+    }
 
     BackHandler(enabled = editorTarget != null || activeTab != MainTab.QUICK_MOD) {
         if (editorTarget != null) {
@@ -172,8 +197,8 @@ private fun DmeditRootApp(
                 TabContent(
                     activeTab = activeTab,
                     isWideScreen = isWideScreen,
-                    incomingBackupUri = pendingBackupUri,
-                    onIncomingUriConsumed = { pendingBackupUri = null },
+                    incomingBackupUri = incomingBackupUri,
+                    onIncomingUriConsumed = onIncomingBackupUriConsumed,
                     onOpenEditor = { editorTarget = it }
                 )
             }
@@ -198,8 +223,8 @@ private fun DmeditRootApp(
                 TabContent(
                     activeTab = activeTab,
                     isWideScreen = isWideScreen,
-                    incomingBackupUri = pendingBackupUri,
-                    onIncomingUriConsumed = { pendingBackupUri = null },
+                    incomingBackupUri = incomingBackupUri,
+                    onIncomingUriConsumed = onIncomingBackupUriConsumed,
                     onOpenEditor = { editorTarget = it }
                 )
             }

@@ -44,7 +44,7 @@ class GlobalCrashHandler(
         val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         return buildString {
             appendLine("============================")
-            appendLine("dmedit Crash Report ($ts)")
+            appendLine("npdmVNEditor Crash Report ($ts)")
             appendLine("App version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("Android version: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Manufacturer: ${Build.MANUFACTURER}")

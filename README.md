@@ -5,7 +5,7 @@
 - **Tác giả:** Nguyễn Phan Đức Mạnh (`© 2026`)
 - **Kênh YouTube:** [youtube.com/@2ndofSeptember](https://www.youtube.com/@2ndofSeptember)
 - **Video hướng dẫn chi tiết từ A–Z:** [Xem ngay trên YouTube](https://youtu.be/25j17tUBn-I)
-- **Tải APK chính thức (`v1.2.3`):** [GitHub Releases](https://github.com/NPDMVN/npdmVNEditor/releases/latest) • [Google Drive](https://drive.google.com/file/d/1MVu_1yFu-8HbVDcdBNdiZuQJnE_CJSTZ/view?usp=sharing) • [MediaFire](https://www.mediafire.com/file/qthqap71xckzqua/npdmVNEditor.apk/file)
+- **Tải APK chính thức (`v1.3.0` — hỗ trợ Soul Knight `8.8.1`):** [GitHub Releases](https://github.com/NPDMVN/npdmVNEditor/releases/latest) • [Google Drive](https://drive.google.com/file/d/1MVu_1yFu-8HbVDcdBNdiZuQJnE_CJSTZ/view?usp=sharing) • [MediaFire](https://www.mediafire.com/file/qthqap71xckzqua/npdmVNEditor.apk/file)
 - **Giấy phép:** [PolyForm Noncommercial 1.0.0](LICENSE) *(Miễn phí sử dụng & chỉnh sửa phi thương mại — bắt buộc giữ tên tác giả, xem [NOTICE](NOTICE))*
 
 > `Required Notice: Copyright (c) 2026 Nguyễn Phan Đức Mạnh (https://github.com/NPDMVN/npdmVNEditor | https://www.youtube.com/@2ndofSeptember)`
@@ -20,8 +20,8 @@
   - **An toàn cho nick chính (No-IAP):** Chỉ mở những skin mua bằng Đá quý (Gems), tránh đụng vào vật phẩm nạp tiền thật.
   - **Full Offline:** Mở khóa toàn bộ 100% skin và nội dung để trải nghiệm trọn vẹn.
 - **Chọn lẻ nhân vật:** Tự chọn riêng từng tướng bạn muốn mở (hỗ trợ tìm kiếm theo cả tên Tiếng Việt và Tiếng Anh).
-- **Kho đồ & Vũ khí:** Nạp nguyên liệu, mảnh ghép, hạt giống, 280 bản vẽ đã nghiên cứu, phiếu đổi quà, 6 ô vườn, xe máy, đòn tay không, 32 vũ khí Thần thoại Lv.3 và 15 trang sức.
-- **Sổ tay & Các chế độ chơi:** Mở khóa **1.038 vũ khí** ở Bàn Rèn & Sổ tay Hầm, 175 vũ khí tiến hóa, 20 Chip Lv.10, Quái vật, Ấn ký, 11 hiệu ứng kết liễu, toàn bộ chế độ/độ khó (Badass, Đấu Boss, Cội Nguồn, Ma Trận…) và 5 bản đồ Đảo Điên.
+- **Kho đồ & Vũ khí:** Nạp **148 nguyên liệu/mảnh/băng nhạc**, 47 hạt giống, **291 bản vẽ** đã nghiên cứu, 229 phiếu đổi quà, 6 ô vườn, xe máy, đòn tay không, **28 vũ khí Thần thoại Lv.3** chuẩn game và 15 trang sức.
+- **Sổ tay & Các chế độ chơi:** Mở khóa **1.083 vũ khí** ở Bàn Rèn & Sổ tay Hầm, **182 vũ khí tiến hóa & skin vũ khí**, 20 Chip Lv.10, 25 Quái vật, 35 Ấn ký, 11 hiệu ứng kết liễu, toàn bộ chế độ/độ khó (Badass, Đấu Boss, Cội Nguồn, Ma Trận…) và trọn bộ **Đảo Điên 8.8.1** (**6 bản đồ, 4 trụ, 41 tướng, 2 NPC, 22 nâng cấp & mục chọn riêng 83 bản vẽ chế tạo Workshop**).
 
 ### Bảo vệ dữ liệu an toàn, dễ quay lại như cũ
 - **Tự nhận diện đúng tài khoản:** Tự động khóa vào đúng tài khoản game bạn đang đăng nhập, hạn chế tối đa lỗi sửa nhầm.
@@ -100,15 +100,19 @@ Get-ChildItem -Path . -Directory -Recurse -Filter "build" |
 ```
 APK đầu ra: `app/build/outputs/apk/release/npdmVNEditor-release.apk`.
 
-### Chạy kiểm thử lõi Rust
+### Chạy kiểm thử tự động (JVM & Rust)
 ```powershell
+# Unit test Kotlin/JVM (XML sync, preset merge, mythic dedupe, backup sanitizer, JSONPath)
+.\gradlew.bat :core:native-bridge:testDebugUnitTest :core:shell:testDebugUnitTest --no-daemon
+
+# Unit test lõi Rust
 cd rust
 cargo test --workspace
 ```
 
 ### Hướng dẫn mở rộng & quy tắc kỹ thuật bắt buộc
 1. **Thêm game mới:** Tạo thư mục `app/src/main/assets/profiles/<ten_game>/` gồm `profile.json`, `schemas/*.schema.json` và (tuỳ chọn) `presets/*.json`. Hỗ trợ sẵn codec: `plain`, `xor`, `des_cbc_pkcs5`, `aes_cbc_zero_bom`, `base64`.
-2. **Cập nhật vật phẩm/vũ khí khi game ra bản mới:** Sửa `app/src/main/assets/profiles/soul_knight/presets/full_resources_80800.json` hoặc dùng tính năng **Quét Save máy → Cập nhật Preset** ngay trong tab Cài đặt.
+2. **Cập nhật vật phẩm/vũ khí khi game ra bản mới:** Sửa `app/src/main/assets/profiles/soul_knight/presets/full_resources_80810.json` hoặc dùng tính năng **Quét Save máy → Cập nhật Preset** ngay trong tab Cài đặt.
 3. **Quy tắc an toàn khi chỉnh sửa code:**
    - Không ghi vào tệp shard mặc định không có `_UID_` khi phát hiện người dùng đã đăng nhập UID thật.
    - Mọi thay đổi `game.data` phải đồng bộ qua `SoulKnightFormatSyncer.syncGameDataToPlayerPrefs(...)`.

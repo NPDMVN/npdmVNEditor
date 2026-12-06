@@ -10,6 +10,7 @@ import com.dmedit.core.shell.AndroidRootBackend
 import com.dmedit.core.shell.LoadedProfileBundle
 import com.dmedit.core.shell.ProfileRepository
 import com.dmedit.core.shell.SettingsRepository
+import com.dmedit.core.shell.bi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -174,13 +175,24 @@ class ExplorerViewModel @Inject constructor(
     }
 
     fun renameEntry(entry: SaveFileEntry, newName: String) {
-        if (newName.isBlank() || newName.contains('/')) return
+        val trimmed = newName.trim()
+        if (trimmed.isBlank() || trimmed == "." || trimmed == ".." || trimmed.contains('/') || trimmed.contains('\\')) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = bi(
+                        "Tên tệp không hợp lệ (không được trống hoặc chứa '/', '\\', '..').",
+                        "Invalid file name (must not be blank or contain '/', '\\', '..')."
+                    )
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             val parent = entry.fullPath.substringBeforeLast('/')
-            val newPath = "$parent/$newName"
+            val newPath = "$parent/$trimmed"
             rootBackend.renameFile(entry.fullPath, newPath)
                 .onSuccess {
-                    _uiState.update { it.copy(statusMessage = "Đã đổi tên thành $newName") }
+                    _uiState.update { it.copy(statusMessage = bi("Đã đổi tên thành $trimmed", "Renamed to $trimmed")) }
                     openDirectory(_uiState.value.currentDirPath)
                 }
                 .onFailure { e ->

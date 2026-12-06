@@ -94,10 +94,24 @@ class ToyboxManager @Inject constructor(
 
         val binDir = File(context.filesDir, "bin").apply { mkdirs() }
         val target = File(binDir, assetFileName)
-        if (!target.exists() || target.length() == 0L) {
+        val stampFile = File(binDir, "$assetFileName.ver")
+        val currentAppStamp = runCatching {
+            val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+            "${pInfo.versionName ?: "0"}_${pInfo.lastUpdateTime}"
+        }.getOrDefault("0")
+        val existingStamp = runCatching { if (stampFile.exists()) stampFile.readText().trim() else "" }.getOrDefault("")
+
+        if (!target.exists() || target.length() == 0L || existingStamp != currentAppStamp) {
+            val tmp = File(binDir, "$assetFileName.tmp")
             context.assets.open(assetPath).use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
+                tmp.outputStream().use { output -> input.copyTo(output) }
             }
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            runCatching { stampFile.writeText(currentAppStamp) }
         }
         target.setExecutable(true, false)
         return target

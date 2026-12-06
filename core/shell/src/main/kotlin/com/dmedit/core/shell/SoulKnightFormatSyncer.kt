@@ -60,8 +60,18 @@ data class PrefsAccountSummary(
     val prefsPath: String?,
     val activeUidHint: String?,
     val observedUids: List<String>,
-    val isModernRijEnabled: Boolean
-)
+    val isModernRijEnabled: Boolean,
+    val modernRijEnabledUids: Set<String> = emptySet(),
+    val modernRijDisabledUids: Set<String> = emptySet()
+) {
+    fun isModernEnabledForUid(uid: String): Boolean {
+        if (uid.isNotBlank()) {
+            if (modernRijEnabledUids.any { it.equals(uid, ignoreCase = true) }) return true
+            if (modernRijDisabledUids.any { it.equals(uid, ignoreCase = true) }) return false
+        }
+        return isModernRijEnabled
+    }
+}
 
 /**
  * Soul Knight 6.x–8.x save synchronizer:
@@ -796,48 +806,11 @@ class SoulKnightFormatSyncer @Inject constructor(
                 "has_tutorial", "first_play", "first_in_room", "game_times"
             )
 
-    private data class XmlPatchOp(
+    internal data class XmlPatchOp(
         val tagName: String,
         val newValue: String,
         val existingNode: Element?
     )
-
-    private fun parsePrefsNodes(bytes: ByteArray): LinkedHashMap<String, Element> {
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = false
-            isExpandEntityReferences = false
-        }
-        val builder = factory.newDocumentBuilder().apply {
-            setEntityResolver { _, _ -> InputSource(StringReader("")) }
-        }
-        val doc = builder.parse(ByteArrayInputStream(bytes))
-        val map = linkedMapOf<String, Element>()
-        val children = doc.documentElement.childNodes
-        for (i in 0 until children.length) {
-            val el = children.item(i) as? Element ?: continue
-            val name = el.getAttribute("name")
-            if (name.isNotEmpty()) {
-                map[name] = el
-            }
-        }
-        return map
-    }
-
-    private fun nodeValue(el: Element): String =
-        if (el.hasAttribute("value")) el.getAttribute("value") else el.textContent
-
-    private fun formatBoolForExistingNode(el: Element, value: Boolean): String = when (el.tagName) {
-        "int" -> if (value) "1" else "0"
-        "boolean" -> if (value) "true" else "false"
-        else -> {
-            val cur = nodeValue(el).trim()
-            if (cur == "true" || cur == "false") {
-                if (value) "true" else "false"
-            } else {
-                if (value) "True" else "False"
-            }
-        }
-    }
 
     suspend fun inspectPrefsAccounts(
         profile: GameProfile,
@@ -860,14 +833,26 @@ class SoulKnightFormatSyncer @Inject constructor(
             }
         }
         val activeHint = detectActiveAccountHint(nodes)
-        val rijEnabled = nodes.any { (k, el) ->
-            (k.startsWith("OpenRijTest") || k.startsWith("OpenNewtonJsonTest")) && nodeValue(el) == "1"
+        val enabledUids = linkedSetOf<String>()
+        val disabledUids = linkedSetOf<String>()
+        var globalRijEnabled = false
+        nodes.forEach { (k, el) ->
+            if (k.startsWith("OpenRijTest") || k.startsWith("OpenNewtonJsonTest")) {
+                val isOne = nodeValue(el) == "1"
+                val suffix = k.substringAfter('_', "")
+                if (suffix.isNotBlank()) {
+                    if (isOne) enabledUids += suffix else disabledUids += suffix
+                }
+                if (isOne) globalRijEnabled = true
+            }
         }
         PrefsAccountSummary(
             prefsPath = prefsPath,
             activeUidHint = activeHint,
             observedUids = observed.toList(),
-            isModernRijEnabled = rijEnabled
+            isModernRijEnabled = globalRijEnabled,
+            modernRijEnabledUids = enabledUids,
+            modernRijDisabledUids = disabledUids - enabledUids
         )
     }
 
@@ -971,66 +956,6 @@ class SoulKnightFormatSyncer @Inject constructor(
         return null
     }
 
-    /**
-     * Surgically updates existing XML entries in-place without disturbing formatting, quotes,
-     * or URL-encoded values of untouched tags, and appends new entries cleanly before `</map>`.
-     */
-    private fun applySurgicalXmlPatches(
-        originalXml: String,
-        updates: Map<String, XmlPatchOp>
-    ): String {
-        var text = originalXml
-        val toAppend = StringBuilder()
-
-        for ((key, op) in updates) {
-            val existing = op.existingNode
-            if (existing != null) {
-                val tag = existing.tagName
-                val escapedName = Regex.escape(key)
-                val pattern = Regex("(?s)<$tag\\b[^>]*\\bname\\s*=\\s*[\"']$escapedName[\"'][^>]*(?:/>|>.*?</$tag\\s*>)")
-                val match = pattern.find(text)
-                if (match != null) {
-                    val token = match.value
-                    val updatedToken = if (existing.hasAttribute("value")) {
-                        val attrMatch = Regex("\\bvalue\\s*=\\s*([\"'])(.*?)\\1").find(token)
-                        if (attrMatch != null) {
-                            token.replaceRange(attrMatch.groups[2]!!.range, op.newValue)
-                        } else {
-                            token
-                        }
-                    } else {
-                        token.substringBefore('>') + ">" + escapeXmlText(op.newValue) + "</$tag>"
-                    }
-                    text = text.replaceRange(match.range, updatedToken)
-                    continue
-                }
-            }
-
-            if (op.tagName == "string") {
-                toAppend.append("    <string name=\"${escapeXmlAttr(key)}\">${escapeXmlText(op.newValue)}</string>\n")
-            } else {
-                toAppend.append("    <${op.tagName} name=\"${escapeXmlAttr(key)}\" value=\"${escapeXmlAttr(op.newValue)}\" />\n")
-            }
-        }
-
-        if (toAppend.isNotEmpty()) {
-            val closingIdx = text.lastIndexOf("</map>")
-            text = if (closingIdx >= 0) {
-                text.substring(0, closingIdx) + toAppend.toString() + text.substring(closingIdx)
-            } else {
-                text + "\n" + toAppend.toString()
-            }
-        }
-        return text
-    }
-
-    private fun escapeXmlText(s: String): String = s
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-
-    private fun escapeXmlAttr(s: String): String = escapeXmlText(s).replace("\"", "&quot;")
-
     private fun findLatestMovedBackupDir(): File? {
         val backupsDir = storagePaths.getBackupsDir()
         return backupsDir.listFiles { f -> f.isDirectory && f.name.startsWith("rij_moved_") }
@@ -1040,5 +965,104 @@ class SoulKnightFormatSyncer @Inject constructor(
     private fun extractPackageFromPath(path: String?): String? {
         if (path.isNullOrBlank()) return null
         return Regex("^/data/(?:user/\\d+|data)/([^/]+)/").find(path)?.groupValues?.getOrNull(1)
+    }
+
+    companion object {
+        internal fun parsePrefsNodes(bytes: ByteArray): LinkedHashMap<String, Element> {
+            val factory = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = false
+                isExpandEntityReferences = false
+            }
+            val builder = factory.newDocumentBuilder().apply {
+                setEntityResolver { _, _ -> InputSource(StringReader("")) }
+            }
+            val doc = builder.parse(ByteArrayInputStream(bytes))
+            val map = linkedMapOf<String, Element>()
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val el = children.item(i) as? Element ?: continue
+                val name = el.getAttribute("name")
+                if (name.isNotEmpty()) {
+                    map[name] = el
+                }
+            }
+            return map
+        }
+
+        internal fun nodeValue(el: Element): String =
+            if (el.hasAttribute("value")) el.getAttribute("value") else el.textContent
+
+        private fun formatBoolForExistingNode(el: Element, value: Boolean): String = when (el.tagName) {
+            "int" -> if (value) "1" else "0"
+            "boolean" -> if (value) "true" else "false"
+            else -> {
+                val cur = nodeValue(el).trim()
+                if (cur == "true" || cur == "false") {
+                    if (value) "true" else "false"
+                } else {
+                    if (value) "True" else "False"
+                }
+            }
+        }
+
+        /**
+         * Surgically updates existing XML entries in-place without disturbing formatting, quotes,
+         * or URL-encoded values of untouched tags, and appends new entries cleanly before `</map>`.
+         */
+        internal fun applySurgicalXmlPatches(
+            originalXml: String,
+            updates: Map<String, XmlPatchOp>
+        ): String {
+            var text = originalXml
+            val toAppend = StringBuilder()
+
+            for ((key, op) in updates) {
+                val existing = op.existingNode
+                if (existing != null) {
+                    val tag = existing.tagName
+                    val escapedName = Regex.escape(key)
+                    val pattern = Regex("(?s)<$tag\\b[^>]*\\bname\\s*=\\s*[\"']$escapedName[\"'][^>]*(?:/>|>.*?</$tag\\s*>)")
+                    val match = pattern.find(text)
+                    if (match != null) {
+                        val token = match.value
+                        val updatedToken = if (existing.hasAttribute("value")) {
+                            val attrMatch = Regex("\\bvalue\\s*=\\s*([\"'])(.*?)\\1").find(token)
+                            if (attrMatch != null) {
+                                token.replaceRange(attrMatch.groups[2]!!.range, escapeXmlAttr(op.newValue))
+                            } else {
+                                token
+                            }
+                        } else {
+                            token.substringBefore('>') + ">" + escapeXmlText(op.newValue) + "</$tag>"
+                        }
+                        text = text.replaceRange(match.range, updatedToken)
+                        continue
+                    }
+                }
+
+                if (op.tagName == "string") {
+                    toAppend.append("    <string name=\"${escapeXmlAttr(key)}\">${escapeXmlText(op.newValue)}</string>\n")
+                } else {
+                    toAppend.append("    <${op.tagName} name=\"${escapeXmlAttr(key)}\" value=\"${escapeXmlAttr(op.newValue)}\" />\n")
+                }
+            }
+
+            if (toAppend.isNotEmpty()) {
+                val closingIdx = text.lastIndexOf("</map>")
+                text = if (closingIdx >= 0) {
+                    text.substring(0, closingIdx) + toAppend.toString() + text.substring(closingIdx)
+                } else {
+                    text + "\n" + toAppend.toString()
+                }
+            }
+            return text
+        }
+
+        private fun escapeXmlText(s: String): String = s
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+
+        private fun escapeXmlAttr(s: String): String = escapeXmlText(s).replace("\"", "&quot;")
     }
 }

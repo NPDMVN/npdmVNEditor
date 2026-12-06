@@ -63,6 +63,7 @@ fun BackupsScreen(
     val lang by AppLocaleHolder.language.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
     var inspectTarget by remember { mutableStateOf<BackupArchiveInfo?>(null) }
+    var deleteTarget by remember { mutableStateOf<BackupArchiveInfo?>(null) }
 
     androidx.compose.runtime.LaunchedEffect(incomingBackupUri) {
         if (incomingBackupUri != null) {
@@ -148,7 +149,7 @@ fun BackupsScreen(
                                     IconButton(onClick = { viewModel.exportToSharedFolder(archive) }) {
                                         Icon(Icons.Default.FolderShared, contentDescription = bi("Xuất sang thư mục chia sẻ", "Export to Shared Folder", lang))
                                     }
-                                    IconButton(onClick = { viewModel.deleteBackup(archive) }) {
+                                    IconButton(onClick = { deleteTarget = archive }) {
                                         Icon(Icons.Default.Delete, contentDescription = bi("Xóa", "Delete", lang))
                                     }
                                 }
@@ -209,10 +210,13 @@ fun BackupsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.createBackup(name, selectedFiles, includePrefs, sanitizeAccount)
-                    showCreateDialog = false
-                }) { Text(bi("Tạo Backup", "Create Backup", lang)) }
+                TextButton(
+                    onClick = {
+                        viewModel.createBackup(name, selectedFiles, includePrefs, sanitizeAccount)
+                        showCreateDialog = false
+                    },
+                    enabled = selectedFiles.isNotEmpty() || (includePrefs && state.hasSharedPrefs)
+                ) { Text(bi("Tạo Backup", "Create Backup", lang)) }
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) { Text(bi("Hủy", "Cancel", lang)) }
@@ -268,13 +272,45 @@ fun BackupsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.restoreBackup(archive, selectedEntries)
-                    inspectTarget = null
-                }) { Text(bi("Khôi phục đã chọn", "Restore Selected", lang)) }
+                TextButton(
+                    onClick = {
+                        viewModel.restoreBackup(archive, selectedEntries)
+                        inspectTarget = null
+                    },
+                    enabled = selectedEntries.isNotEmpty()
+                ) { Text(bi("Khôi phục đã chọn", "Restore Selected", lang)) }
             },
             dismissButton = {
                 TextButton(onClick = { inspectTarget = null }) { Text(bi("Đóng", "Close", lang)) }
+            }
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(bi("Xác nhận xóa bản sao lưu", "Confirm Delete Backup", lang)) },
+            text = {
+                Text(
+                    bi(
+                        "Bạn chắc chắn muốn xóa vĩnh viễn tệp '${target.fileName}'? Hành động này không thể hoàn tác.",
+                        "Permanently delete '${target.fileName}'? This action cannot be undone.",
+                        lang
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteBackup(target)
+                    deleteTarget = null
+                }) {
+                    Text(bi("Xóa", "Delete", lang), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(bi("Hủy", "Cancel", lang))
+                }
             }
         )
     }

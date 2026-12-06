@@ -188,7 +188,7 @@ class SettingsViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     presetOverrideInfo = info,
-                    statusMessage = "✓ Đã khôi phục gói Preset mặc định tích hợp (8.8.0)."
+                    statusMessage = "✓ Đã khôi phục gói Preset mặc định tích hợp (8.8.1)."
                 )
             }
         }

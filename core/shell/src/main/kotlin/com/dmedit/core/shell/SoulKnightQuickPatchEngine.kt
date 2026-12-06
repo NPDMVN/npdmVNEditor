@@ -42,6 +42,29 @@ data class QuickModTargets(
     val miscFile: String? = null
 )
 
+data class PresetCounts(
+    val materials: Int = 148,
+    val seeds: Int = 47,
+    val blueprints: Int = 291,
+    val tickets: Int = 229,
+    val mythicWeapons: Int = 28,
+    val jewelry: Int = 15,
+    val weaponEvolutions: Int = 182,
+    val forgeWeapons: Int = 1083,
+    val seasonChips: Int = 20,
+    val monsters: Int = 25,
+    val emblems: Int = 35,
+    val monsterStages: Int = 28,
+    val killEffects: Int = 11,
+    val escapeScenes: Int = 6,
+    val escapeBeacons: Int = 4,
+    val escapeHeroes: Int = 41,
+    val escapeNpcs: Int = 2,
+    val escapeBuildings: Int = 7,
+    val escapeUpgrades: Int = 22,
+    val escapeCraftBlueprints: Int = 83
+)
+
 data class QuickModScanResult(
     val hasRoot: Boolean = false,
     val rootMessage: String = "",
@@ -52,7 +75,9 @@ data class QuickModScanResult(
     val preferModernFormat: Boolean = true,
     val targets: QuickModTargets = QuickModTargets(),
     val availableHeroes: List<HeroOption> = emptyList(),
-    val defaultShadowFiles: List<String> = emptyList()
+    val availablePetsCount: Int = 58,
+    val defaultShadowFiles: List<String> = emptyList(),
+    val presetCounts: PresetCounts = PresetCounts()
 )
 
 data class CloudSafetyReport(
@@ -109,6 +134,7 @@ data class QuickModPlan(
     val fullKillEffects: Boolean = true,
     val unlockAllGameModes: Boolean = true,
     val unlockEscapeMapsAndBase: Boolean = true,
+    val unlockEscapeCraftBlueprints: Boolean = true,
 
     // Tùy chọn an toàn & tự động hóa
     val autoCreateMissingModeFiles: Boolean = true,
@@ -130,7 +156,7 @@ data class QuickModPlan(
         get() = editSeasonCoins || fullSeasonChipsAndSkills || unlockAllGameModes
 
     val touchesEscapeSeasonData: Boolean
-        get() = editEscapeMoney || expandEscapeStorage || unlockEscapeMapsAndBase
+        get() = editEscapeMoney || expandEscapeStorage || unlockEscapeMapsAndBase || unlockEscapeCraftBlueprints
 
     val touchesMonsriseData: Boolean
         get() = fullMonsterRise || unlockAllGameModes
@@ -143,7 +169,8 @@ data class QuickModPlan(
             fullBlueprints, fullTickets, unlockGardenAndMoto, fullMythicWeapons,
             fullJewelry, fullWeaponEvolutions, unlockAllForgeWeapons,
             fullSeasonChipsAndSkills, expandEscapeStorage, fullMonsterRise,
-            fullKillEffects, unlockAllGameModes, unlockEscapeMapsAndBase
+            fullKillEffects, unlockAllGameModes, unlockEscapeMapsAndBase,
+            unlockEscapeCraftBlueprints
         ).count { it }
 
     fun evaluateCloudSafety(lang: AppLanguage = AppLocaleHolder.current): CloudSafetyReport {
@@ -267,6 +294,7 @@ data class QuickModPlan(
             fullKillEffects = false,
             unlockAllGameModes = true,
             unlockEscapeMapsAndBase = true,
+            unlockEscapeCraftBlueprints = true,
             autoCreateMissingModeFiles = true,
             autoCreateSkdbBackup = true
         )
@@ -309,6 +337,7 @@ data class QuickModPlan(
             fullKillEffects = true,
             unlockAllGameModes = true,
             unlockEscapeMapsAndBase = true,
+            unlockEscapeCraftBlueprints = true,
             autoCreateMissingModeFiles = true,
             autoCreateSkdbBackup = true
         )
@@ -410,7 +439,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             (lower.endsWith(".data.new") || lower.endsWith(".data.rij")) &&
                 (chosenUid.isBlank() || lower.contains("_${chosenUid.lowercase()}_."))
         }
-        val preferModern = prefsSummary.isModernRijEnabled || hasModernForUid
+        val preferModern = prefsSummary.isModernEnabledForUid(chosenUid) || hasModernForUid
 
         val targets = resolveTargetsForUid(
             filesDir = filesDir,
@@ -427,7 +456,9 @@ class SoulKnightQuickPatchEngine @Inject constructor(
         }
 
         val catalog = profileRepository.loadItemCatalog(bundle, "catalogs/items_vi_en.json")
-        val availableHeroes = loadAvailableHeroes(profile, targets.gameFile, catalog)
+        val (availableHeroes, availablePetsCount) = loadAvailableHeroesAndPets(profile, targets.gameFile, catalog)
+        val presets = profileRepository.loadPresetPack(bundle, SOUL_KNIGHT_PRESET_PATH)
+        val presetCounts = computePresetCounts(presets)
 
         QuickModScanResult(
             hasRoot = true,
@@ -439,7 +470,9 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             preferModernFormat = preferModern,
             targets = targets,
             availableHeroes = availableHeroes,
-            defaultShadowFiles = defaultShadowFiles
+            availablePetsCount = availablePetsCount,
+            defaultShadowFiles = defaultShadowFiles,
+            presetCounts = presetCounts
         )
     }
 
@@ -454,8 +487,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
 
             val bundle = loadSoulKnightBundle() ?: error("Không tải được profile Soul Knight")
             val profile = bundle.profile
-            val presets = profileRepository.loadPresetPack(bundle, "presets/full_resources_80800.json")
-            check(presets.isNotEmpty()) { "Không tải được gói tài nguyên presets/full_resources_80800.json" }
+            val presets = profileRepository.loadPresetPack(bundle, SOUL_KNIGHT_PRESET_PATH)
+            check(presets.isNotEmpty()) { "Không tải được gói tài nguyên $SOUL_KNIGHT_PRESET_PATH" }
 
             val logs = mutableListOf<String>()
             val rollbacks = mutableListOf<RollbackEntry>()
@@ -488,7 +521,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
 
             val heroFilter = plan.selectedHeroes
             val hasHeroFilter = heroFilter.isNotEmpty()
-            val heroScopeLabel = if (hasHeroFilter) "${heroFilter.size} tướng đã chọn" else "42 tướng"
+            val totalHeroes = scan.availableHeroes.size.coerceAtLeast(42)
+            val heroScopeLabel = if (hasHeroFilter) "${heroFilter.size} tướng đã chọn" else "$totalHeroes tướng"
 
             // Step 1: game.data + automatic playerprefs.xml mirror sync
             if (plan.touchesGameData) {
@@ -616,7 +650,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                     }
                     if (plan.unlockPets) {
                         doc = rustCore.batchSetMap(doc, "$.petUnlock", JsonPrimitive(true))
-                        notes += "58 thú cưng"
+                        val petCount = (parsedGame?.get("petUnlock") as? JsonObject)?.size ?: scan.availablePetsCount
+                        notes += "$petCount thú cưng"
                     }
                     if (plan.enableRebornCard) {
                         doc = rustCore.patchJsonPath(doc, "$.rebornCard", JsonPrimitive(true))
@@ -714,14 +749,15 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                                     k.startsWith("material_tape_") || k.startsWith("material_zongzi_leaf_") -> 1
                                     k.startsWith("material_c") ||
                                         k.startsWith("material_skill_") ||
-                                        k.startsWith("material_skin_fragment_") -> 20
+                                        k.startsWith("material_skin_fragment_") ||
+                                        k.startsWith("material_mech_fragment_") -> 20
                                     k == "material_jewelry_fragment" -> minOf(qty, 99)
                                     else -> qty
                                 }
                                 JsonPrimitive(maxOf(cur, target))
                             })
                             doc = rustCore.mergeJsonPreset(doc, "$.materials", scaled, overwriteExisting = true)
-                            notes += "133 nguyên liệu & mảnh (x$qty)"
+                            notes += "${scaled.size} nguyên liệu & mảnh (x$qty)"
                         }
                     }
                     if (plan.fullSeeds) {
@@ -734,14 +770,15 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                                 JsonPrimitive(maxOf(cur, qty))
                             })
                             doc = rustCore.mergeJsonPreset(doc, "$.seeds", scaled, overwriteExisting = true)
-                            notes += "47 hạt giống (x$qty)"
+                            notes += "${scaled.size} hạt giống (x$qty)"
                         }
                     }
                     if (plan.fullBlueprints) {
                         val bpKey = if (isModern) "blueprints_modern" else "blueprints_legacy"
                         presets[bpKey]?.let { p ->
                             doc = rustCore.mergeJsonPreset(doc, "$.blueprints", p, overwriteExisting = true)
-                            notes += "280 bản vẽ chuẩn 8.8"
+                            val bpCount = (p as? JsonObject)?.size ?: 291
+                            notes += "$bpCount bản vẽ chuẩn 8.8.1"
                         }
                     }
                     if (plan.fullTickets) {
@@ -758,7 +795,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                         presets["special_tickets_all"]?.let { p ->
                             doc = rustCore.mergeJsonPreset(doc, "$.specialTickets", p, overwriteExisting = false)
                         }
-                        notes += "229 phiếu (x${plan.ticketQty})"
+                        notes += "${baseTickets?.size ?: 229} phiếu (x${plan.ticketQty})"
                     }
                     if (plan.unlockGardenAndMoto) {
                         presets["item_unlock_all"]?.let { p ->
@@ -770,22 +807,22 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                         notes += "full ô vườn, xe máy & đòn tay không"
                     }
                     if (plan.fullMythicWeapons) {
-                        presets["mythic_weapons_all"]?.let { p ->
-                            doc = rustCore.mergeJsonPreset(
-                                doc,
-                                "$.mythicWeapons",
-                                p,
-                                overwriteExisting = true,
-                                dedupeKey = "id"
+                        val mythicPreset = presets["mythic_weapons_all"] as? JsonArray
+                        if (mythicPreset != null) {
+                            val cleanedMythics = normalizeAndMergeMythicWeapons(
+                                existing = parsedItem?.get("mythicWeapons") as? JsonArray,
+                                preset = mythicPreset
                             )
-                            notes += "32 vũ khí Thần thoại Lv.3"
+                            doc = rustCore.patchJsonPath(doc, "$.mythicWeapons", cleanedMythics)
+                            notes += "${cleanedMythics.size} vũ khí Thần thoại Lv.3 (đã chống trùng)"
                         }
                     }
                     if (plan.fullJewelry) {
                         val jKey = if (isModern) "jewelry_modern" else "jewelry_legacy"
                         presets[jKey]?.let { p ->
                             doc = rustCore.mergeJsonPreset(doc, "$.jewelryData", p, overwriteExisting = true)
-                            notes += "15 trang sức (độ bền chuẩn 100)"
+                            val jCount = (p as? JsonObject)?.size ?: 15
+                            notes += "$jCount trang sức (độ bền chuẩn 100)"
                         }
                     }
                     if (plan.unlockAllGameModes) {
@@ -830,7 +867,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                     logStep("Đang xử lý $fileName...")
                     val raw = rootBackend.readBytes(wePath).getOrThrow()
                     var doc = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
-                    presets["weapon_evolutions_all"]?.let { p ->
+                    val wePreset = presets["weapon_evolutions_all"]
+                    wePreset?.let { p ->
                         doc = rustCore.mergeJsonPreset(doc, "$.weapons", p, overwriteExisting = true)
                     }
                     val minified = validateAndMinifyJson(doc, fileName)
@@ -838,7 +876,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                     val snap = rootBackend.writeBytesTransactional(wePath, encoded, null, createRollback = true).getOrThrow()
                     if (snap != null) rollbacks += RollbackEntry(wePath, snap.absolutePath)
                     updatedCount++
-                    logStep("✓ $fileName: nạp full 175 vũ khí tiến hóa & skin vũ khí")
+                    val weCount = (wePreset as? JsonObject)?.size ?: 182
+                    logStep("✓ $fileName: nạp full $weCount vũ khí tiến hóa & skin vũ khí")
                 }
             }
 
@@ -1004,7 +1043,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                     }
                     if (plan.fullSeasonChipsAndSkills) {
                         val chipKey = if (isModern) "season_chips_modern" else "season_chips_legacy"
-                        presets[chipKey]?.let { p ->
+                        val chipPreset = presets[chipKey]
+                        chipPreset?.let { p ->
                             doc = rustCore.mergeJsonPreset(
                                 doc,
                                 "$.chips",
@@ -1022,7 +1062,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                         )) {
                             doc = rustCore.patchJsonPath(doc, skillField, JsonPrimitive(true))
                         }
-                        notes += "20 Chip Lv.10 + kỹ năng mùa giải"
+                        val chipCnt = (chipPreset as? JsonArray)?.size ?: 20
+                        notes += "$chipCnt Chip Lv.10 + kỹ năng mùa giải"
                     }
                     if (plan.unlockAllGameModes) {
                         val curMecha = (parsedSeason?.get("mechaUnlockProgress") as? JsonPrimitive)?.intOrNull ?: 0
@@ -1055,7 +1096,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                 } else {
                     val fileName = File(escPath).name
                     val codec = if (isModernPath(escPath)) "sk_aes_v2" else "sk_des_default"
-                    logStep(if (shouldAutoCreate) "Đang tự khởi tạo $fileName mới chuẩn 8.8..." else "Đang xử lý $fileName...")
+                    logStep(if (shouldAutoCreate) "Đang tự khởi tạo $fileName mới chuẩn 8.8.1..." else "Đang xử lý $fileName...")
                     val raw = if (shouldAutoCreate) ByteArray(0) else rootBackend.readBytes(escPath).getOrThrow()
                     var doc = if (shouldAutoCreate) {
                         MINIMAL_ESCAPE_TEMPLATE
@@ -1064,7 +1105,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                     }
                     val parsedEsc = runCatching { json.parseToJsonElement(doc) as? JsonObject }.getOrNull()
                     val notes = mutableListOf<String>()
-                    if (shouldAutoCreate) notes += "tạo mới chuẩn 8.8"
+                    if (shouldAutoCreate) notes += "tạo mới chuẩn 8.8.1"
 
                     if (plan.editEscapeMoney) {
                         val m = plan.escapeMoneyValue.coerceIn(0L, 99_999_999L)
@@ -1074,25 +1115,43 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                         notes += "$m Tiền sắt"
                     }
                     if (plan.expandEscapeStorage) {
-                        // Match real in-game upgraded limits (70 bag / 320 warehouse / 2 safe)
-                        doc = rustCore.patchJsonPath(doc, "$.playerBag.slotCount", JsonPrimitive(70))
-                        doc = rustCore.patchJsonPath(doc, "$.warehouse.slotCount", JsonPrimitive(320))
-                        doc = rustCore.patchJsonPath(doc, "$.safeSlots.slotCount", JsonPrimitive(2))
-                        notes += "túi 70 / kho 320 / két 2 (chuẩn game)"
+                        // Never shrink an already larger container to avoid losing items stored in higher slot indices
+                        val curBag = ((parsedEsc?.get("playerBag") as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
+                        val curWarehouse = ((parsedEsc?.get("warehouse") as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
+                        val curSafe = ((parsedEsc?.get("safeSlots") as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
+                        val targetBag = maxOf(curBag, 70)
+                        val targetWarehouse = maxOf(curWarehouse, 320)
+                        val targetSafe = maxOf(curSafe, 2)
+                        doc = rustCore.patchJsonPath(doc, "$.playerBag.slotCount", JsonPrimitive(targetBag))
+                        doc = rustCore.patchJsonPath(doc, "$.warehouse.slotCount", JsonPrimitive(targetWarehouse))
+                        doc = rustCore.patchJsonPath(doc, "$.safeSlots.slotCount", JsonPrimitive(targetSafe))
+                        notes += "túi $targetBag / kho $targetWarehouse / két $targetSafe"
                     }
                     if (plan.unlockEscapeMapsAndBase) {
                         doc = rustCore.patchJsonPath(doc, "$.hasEscapedTutorial", JsonPrimitive(true))
-                        presets["escape_scenes_all"]?.let { p ->
+                        val curTalisman = ((parsedEsc?.get("talismanSlots") as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 1
+                        if (curTalisman < 4) {
+                            doc = rustCore.patchJsonPath(doc, "$.talismanSlots.slotCount", JsonPrimitive(4))
+                        }
+                        // Ensure deathBox is never null (prevents NullReferenceException on older templates)
+                        if (parsedEsc?.get("deathBox") !is JsonObject) {
+                            doc = rustCore.patchJsonPath(doc, "$.deathBox", json.parseToJsonElement(DEFAULT_ESCAPE_DEATHBOX_JSON))
+                        }
+                        val escScenes = presets["escape_scenes_all"]
+                        escScenes?.let { p ->
                             doc = rustCore.mergeJsonPreset(doc, "$.visitedEscapeSceneNames", p, overwriteExisting = false)
                         }
-                        presets["escape_beacons_all"]?.let { p ->
+                        val escBeacons = presets["escape_beacons_all"]
+                        escBeacons?.let { p ->
                             doc = rustCore.mergeJsonPreset(doc, "$.activatedBeacons", p, overwriteExisting = false)
                         }
-                        presets["escape_heroes_all"]?.let { p ->
+                        val escHeroes = presets["escape_heroes_all"]
+                        escHeroes?.let { p ->
                             doc = rustCore.mergeJsonPreset(doc, "$.unlockedHeroes", p, overwriteExisting = false)
                             doc = rustCore.mergeJsonPreset(doc, "$.rescuedHeroes", p, overwriteExisting = false)
                         }
-                        presets["escape_npcs_all"]?.let { p ->
+                        val escNpcs = presets["escape_npcs_all"]
+                        escNpcs?.let { p ->
                             doc = rustCore.mergeJsonPreset(doc, "$.rescuedNpcIds", p, overwriteExisting = false)
                         }
                         val presetBuildings = presets["escape_buildings_max"] as? JsonArray
@@ -1110,10 +1169,25 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                             })
                             doc = rustCore.mergeJsonPreset(doc, "$.buildings", smartBuildings, overwriteExisting = true, dedupeKey = "buildingName")
                         }
-                        presets["escape_upgrade_blueprints_all"]?.let { p ->
+                        val escUpgrades = presets["escape_upgrade_blueprints_all"]
+                        escUpgrades?.let { p ->
                             doc = rustCore.mergeJsonPreset(doc, "$.upgradeBlueprints", p, overwriteExisting = true, dedupeKey = "id")
                         }
-                        notes += "5 bản đồ, 3 trụ, 15 tướng, 7 công trình & 22 nâng cấp Đảo Điên"
+                        val sCnt = (escScenes as? JsonArray)?.size ?: 6
+                        val bCnt = (escBeacons as? JsonArray)?.size ?: 4
+                        val hCnt = (escHeroes as? JsonArray)?.size ?: 41
+                        val nCnt = (escNpcs as? JsonArray)?.size ?: 2
+                        val bldCnt = presetBuildings?.size ?: 7
+                        val ugCnt = (escUpgrades as? JsonArray)?.size ?: 22
+                        notes += "$sCnt bản đồ, $bCnt trụ, $hCnt tướng, $nCnt NPC, $bldCnt công trình & $ugCnt nâng cấp Đảo Điên"
+                    }
+                    if (plan.unlockEscapeCraftBlueprints) {
+                        val craftBps = presets["escape_craft_blueprints_all"]
+                        craftBps?.let { p ->
+                            doc = rustCore.mergeJsonPreset(doc, "$.unlockedCraftBlueprintIds", p, overwriteExisting = false)
+                            val craftCnt = (p as? JsonArray)?.size ?: 83
+                            notes += "$craftCnt bản vẽ chế tạo Workshop Đảo Điên"
+                        }
                     }
 
                     val minified = validateAndMinifyJson(doc, fileName)
@@ -1144,7 +1218,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                 } else {
                     val fileName = File(monsPath).name
                     val codec = if (isModernPath(monsPath)) "sk_aes_v2" else "sk_des_default"
-                    logStep(if (shouldAutoCreate) "Đang tự khởi tạo $fileName mới chuẩn 8.8..." else "Đang xử lý $fileName...")
+                    logStep(if (shouldAutoCreate) "Đang tự khởi tạo $fileName mới chuẩn 8.8.1..." else "Đang xử lý $fileName...")
                     val raw = if (shouldAutoCreate) ByteArray(0) else rootBackend.readBytes(monsPath).getOrThrow()
                     var doc = if (shouldAutoCreate) {
                         MINIMAL_MONSRISE_TEMPLATE
@@ -1153,24 +1227,30 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                     }
                     val parsedMons = runCatching { json.parseToJsonElement(doc) as? JsonObject }.getOrNull()
                     val notes = mutableListOf<String>()
-                    if (shouldAutoCreate) notes += "tạo mới chuẩn 8.8"
+                    if (shouldAutoCreate) notes += "tạo mới chuẩn 8.8.1"
 
                     if (plan.fullMonsterRise) {
-                        presets["monsrise_monsters_all"]?.let { p ->
+                        val monsPreset = presets["monsrise_monsters_all"]
+                        monsPreset?.let { p ->
                             doc = rustCore.mergeJsonPreset(doc, "$.CollectedMonsters", p, overwriteExisting = true)
                         }
-                        presets["monsrise_emblems_all"]?.let { p ->
+                        val embPreset = presets["monsrise_emblems_all"]
+                        embPreset?.let { p ->
                             doc = rustCore.mergeJsonPreset(doc, "$.CollectedEmblems", p, overwriteExisting = true)
                         }
-                        notes += "25 Quái vật Lv.5 & 35 Ấn ký Lv.8"
+                        val mCnt = (monsPreset as? JsonObject)?.size ?: 25
+                        val eCnt = (embPreset as? JsonObject)?.size ?: 35
+                        notes += "$mCnt Quái vật Lv.5 & $eCnt Ấn ký Lv.8"
                     }
                     if (plan.fullMonsterRise || plan.unlockAllGameModes) {
-                        presets["monsrise_unlocked_contents_all"]?.let { p ->
+                        val stagesPreset = presets["monsrise_unlocked_contents_all"]
+                        stagesPreset?.let { p ->
                             doc = rustCore.mergeJsonPreset(doc, "$.unlockedContents", p, overwriteExisting = false)
                         }
                         val curPve = (parsedMons?.get("pveGameTimes") as? JsonPrimitive)?.intOrNull ?: 0
                         doc = rustCore.patchJsonPath(doc, "$.pveGameTimes", JsonPrimitive(maxOf(curPve, 1)))
-                        notes += "28 màn/nội dung Đấu trường Quái vật"
+                        val stCnt = (stagesPreset as? JsonArray)?.size ?: 28
+                        notes += "$stCnt màn/nội dung Đấu trường Quái vật"
                     }
 
                     val minified = validateAndMinifyJson(doc, fileName)
@@ -1208,7 +1288,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                     } else {
                         rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
                     }
-                    presets["kill_effects_all"]?.let { p ->
+                    val kePreset = presets["kill_effects_all"]
+                    kePreset?.let { p ->
                         doc = rustCore.mergeJsonPreset(doc, "$.unlockedKillEffectIds", p, overwriteExisting = false)
                     }
                     val minified = validateAndMinifyJson(doc, fileName)
@@ -1221,7 +1302,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                         rollbacks += RollbackEntry(miscPath, snap.absolutePath)
                     }
                     updatedCount++
-                    logStep("✓ $fileName: mở full 11 hiệu ứng kết liễu")
+                    val keCnt = (kePreset as? JsonArray)?.size ?: 11
+                    logStep("✓ $fileName: mở full $keCnt hiệu ứng kết liễu")
                 }
             }
 
@@ -1412,7 +1494,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                     sharedPrefsFileName = prefsName,
                     stagedSharedPrefsFile = prefsLocalFile,
                     sanitizeAccountData = false,
-                    appVersion = "1.1.0"
+                    appVersion = resolveAppVersionName()
                 )
                 outFile.absolutePath
             } finally {
@@ -1445,25 +1527,26 @@ class SoulKnightQuickPatchEngine @Inject constructor(
         File(storagePaths.getQuickRollbackDir(), "history.json").writeText(arr.toString(), Charsets.UTF_8)
     }
 
-    private suspend fun loadAvailableHeroes(
+    private suspend fun loadAvailableHeroesAndPets(
         profile: GameProfile,
         gamePath: String?,
         catalog: com.dmedit.core.model.ItemCatalog?
-    ): List<HeroOption> {
-        val liveKeys = if (gamePath != null) {
+    ): Pair<List<HeroOption>, Int> {
+        val parsed = if (gamePath != null) {
             runCatching {
                 val raw = rootBackend.readBytes(gamePath).getOrThrow()
                 val text = rustCore.decryptBytes(profile, "sk_xor", raw).toString(Charsets.UTF_8)
-                val obj = json.parseToJsonElement(text) as? JsonObject
-                (obj?.get("heroUnlock") as? JsonObject)?.keys?.toList().orEmpty()
-            }.getOrDefault(emptyList())
+                json.parseToJsonElement(text) as? JsonObject
+            }.getOrNull()
         } else {
-            emptyList()
+            null
         }
+        val liveKeys = (parsed?.get("heroUnlock") as? JsonObject)?.keys?.toList().orEmpty()
+        val livePetsCount = (parsed?.get("petUnlock") as? JsonObject)?.size?.takeIf { it > 0 } ?: 58
         val keys = liveKeys.ifEmpty {
             catalog?.items?.filterValues { it.category == "hero" }?.keys?.toList().orEmpty()
         }
-        return keys.map { key ->
+        val heroes = keys.map { key ->
             val item = catalog?.items?.get(key)
             HeroOption(
                 key = key,
@@ -1471,15 +1554,99 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                 nameEn = item?.nameEn ?: key
             )
         }
+        return heroes to livePetsCount
+    }
+
+    suspend fun loadCurrentPresetCounts(): PresetCounts = withContext(Dispatchers.IO) {
+        val bundle = loadSoulKnightBundle() ?: return@withContext PresetCounts()
+        val presets = profileRepository.loadPresetPack(bundle, SOUL_KNIGHT_PRESET_PATH)
+        computePresetCounts(presets)
+    }
+
+    private fun resolveAppVersionName(): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.3.0"
+
+    private fun computePresetCounts(presets: Map<String, JsonElement>): PresetCounts {
+        fun objSize(key: String, fallback: Int): Int = (presets[key] as? JsonObject)?.size ?: fallback
+        fun arrSize(key: String, fallback: Int): Int = (presets[key] as? JsonArray)?.size ?: fallback
+        return PresetCounts(
+            materials = objSize("materials_all", 148),
+            seeds = objSize("seeds_all", 47),
+            blueprints = objSize("blueprints_modern", 291),
+            tickets = objSize("token_tickets_all", 229),
+            mythicWeapons = arrSize("mythic_weapons_all", 28),
+            jewelry = objSize("jewelry_modern", 15),
+            weaponEvolutions = objSize("weapon_evolutions_all", 182),
+            forgeWeapons = objSize("forge_weapons_all", 1083),
+            seasonChips = arrSize("season_chips_modern", 20),
+            monsters = objSize("monsrise_monsters_all", 25),
+            emblems = objSize("monsrise_emblems_all", 35),
+            monsterStages = arrSize("monsrise_unlocked_contents_all", 28),
+            killEffects = arrSize("kill_effects_all", 11),
+            escapeScenes = arrSize("escape_scenes_all", 6),
+            escapeBeacons = arrSize("escape_beacons_all", 4),
+            escapeHeroes = arrSize("escape_heroes_all", 41),
+            escapeNpcs = arrSize("escape_npcs_all", 2),
+            escapeBuildings = arrSize("escape_buildings_max", 7),
+            escapeUpgrades = arrSize("escape_upgrade_blueprints_all", 22),
+            escapeCraftBlueprints = arrSize("escape_craft_blueprints_all", 83)
+        )
     }
 
     companion object {
-        private const val MINIMAL_ESCAPE_TEMPLATE =
-            """{"version":1,"maxRaidSessionId":1,"money":0,"playerBag":{"slotCount":30,"slots":[]},"safeSlots":{"slotCount":1,"slots":[]},"weaponSlots":{"slotCount":2,"slots":[]},"consumableSlots":{"slotCount":3,"slots":[]},"bagSlots":{"slotCount":1,"slots":[]},"armorSlots":{"slotCount":1,"slots":[]},"talismanSlots":{"slotCount":1,"slots":[]},"warehouse":{"slotCount":120,"slots":[]},"buildings":[],"upgradeBlueprints":[],"unlockedCraftBlueprintIds":[],"pendingCraftBlueprintItemIds":[],"unlockedHeroes":[],"rescuedHeroes":[],"rescuedNpcIds":[],"achievedNodeKeys":[],"markedItemIds":[],"activatedBeacons":[],"submittedBeacons":[],"builtBridgeKeys":[],"visitedEscapeSceneNames":[],"firstKilledEnemySpawnerKeys":[],"explorerTreasureMapLastClaimDay":-1,"hasEscapedTutorial":true,"selectedHeroInitialized":true,"selectedHero":0,"selectedSkin":0,"selectedSkill":0,"recentSkinByHero":{},"hasPendingHeroLoss":false,"pendingHeroLossHero":-1,"totalIronMoneyEarned":0,"escapeGoldCupClaimedRewardLevel":0,"hasPlayedEndScene":false}"""
-        private const val MINIMAL_MONSRISE_TEMPLATE =
+        const val SOUL_KNIGHT_PRESET_PATH = "presets/full_resources_80810.json"
+        const val MAX_GEMS = 2_000_000_000L
+        const val MAX_FISH_CHIPS = 999_999L
+        const val MAX_SEASON_COINS = 99_999_999L
+        const val MAX_ESCAPE_MONEY = 99_999_999L
+        const val DEFAULT_ESCAPE_DEATHBOX_JSON =
+            """{"hasDeathBox":false,"sceneName":"","x":0.0,"y":0.0,"z":0.0,"items":{"slotCount":0,"slots":[]}}"""
+
+        internal const val MINIMAL_ESCAPE_TEMPLATE =
+            """{"version":1,"maxRaidSessionId":1,"money":0,"playerBag":{"slotCount":30,"slots":[]},"safeSlots":{"slotCount":1,"slots":[]},"weaponSlots":{"slotCount":2,"slots":[]},"consumableSlots":{"slotCount":3,"slots":[]},"bagSlots":{"slotCount":1,"slots":[]},"armorSlots":{"slotCount":1,"slots":[]},"talismanSlots":{"slotCount":1,"slots":[]},"warehouse":{"slotCount":120,"slots":[]},"deathBox":{"hasDeathBox":false,"sceneName":"","x":0.0,"y":0.0,"z":0.0,"items":{"slotCount":0,"slots":[]}},"buildings":[],"upgradeBlueprints":[],"unlockedCraftBlueprintIds":[],"pendingCraftBlueprintItemIds":[],"unlockedHeroes":[],"rescuedHeroes":[],"rescuedNpcIds":[],"achievedNodeKeys":[],"markedItemIds":[],"activatedBeacons":[],"submittedBeacons":[],"builtBridgeKeys":[],"visitedEscapeSceneNames":[],"firstKilledEnemySpawnerKeys":[],"explorerTreasureMapLastClaimDay":-1,"hasEscapedTutorial":true,"selectedHeroInitialized":true,"selectedHero":0,"selectedSkin":0,"selectedSkill":0,"recentSkinByHero":{},"hasPendingHeroLoss":false,"pendingHeroLossHero":-1,"totalIronMoneyEarned":0,"escapeGoldCupClaimedRewardLevel":0,"hasPlayedEndScene":false}"""
+        internal const val MINIMAL_MONSRISE_TEMPLATE =
             """{"version":1,"lastCharacterIdx":0,"lastCharacterSkinIdx":0,"maxClearLevel":0,"lastLevelIndex":0,"unlockedContents":[],"pveGameTimes":1,"usingTeamIdx":0,"monsterTeams":[],"weeklyExchangeTimeRecord":{},"weeklyExchangeRecords":[],"monsterShopUniqueSeed":100000,"monsterChestOpenTimesTotal":0,"monsterChestOpenTimesDaily":0,"CollectedMonsters":{},"replayList":[],"CollectedEmblems":{}}"""
-        private const val MINIMAL_MISC_TEMPLATE =
+        internal const val MINIMAL_MISC_TEMPLATE =
             """{"returningEventStartTimestamp":0,"returningEventCurrentDay":0,"returningEventLastUnlockDate":"","isReturnPlayerInit":false,"returnPlayerTrailHero":-1,"returnPlayerTrailHeroStartTimestamp":0,"returnPlayerFactorCount":0,"returnPlayerRewardList":[],"returnPlayerRewardList790":[],"returnPlayerSelectSkinName":"","lastCheckInDay":0,"lastPopupGameFinishDay":0,"currentReturnCount":0,"hasGetFactorJuly":false,"hasGetFactorAugust":false,"unlockedKillEffectIds":[],"equippedKillEffectIdByScene":[]}"""
+
+        /**
+         * Deduplicates existing mythic weapon entries by `id`, removes out-of-range phantom IDs
+         * (e.g., corrupted ID 28 or duplicates from older presets), and merges all valid preset entries.
+         */
+        internal fun normalizeAndMergeMythicWeapons(
+            existing: JsonArray?,
+            preset: JsonArray
+        ): JsonArray {
+            val validPresetIds = preset.mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.intOrNull }.toSet()
+            val maxValidId = validPresetIds.maxOrNull()?.coerceAtLeast(27) ?: 27
+            val byId = linkedMapOf<Int, JsonObject>()
+            existing?.forEach { el ->
+                val obj = el as? JsonObject ?: return@forEach
+                val id = (obj["id"] as? JsonPrimitive)?.intOrNull ?: return@forEach
+                if (id !in 0..maxValidId) return@forEach
+                val lvl = ((obj["level"] as? JsonPrimitive)?.intOrNull ?: 1).coerceIn(1, 3)
+                val prevLvl = (byId[id]?.get("level") as? JsonPrimitive)?.intOrNull ?: 0
+                if (lvl >= prevLvl) {
+                    byId[id] = JsonObject(obj + ("id" to JsonPrimitive(id)) + ("level" to JsonPrimitive(lvl)))
+                }
+            }
+            preset.forEach { el ->
+                val obj = el as? JsonObject ?: return@forEach
+                val id = (obj["id"] as? JsonPrimitive)?.intOrNull ?: return@forEach
+                if (id < 0) return@forEach
+                val targetLvl = ((obj["level"] as? JsonPrimitive)?.intOrNull ?: 3).coerceIn(1, 3)
+                val curObj = byId[id]
+                val curLvl = (curObj?.get("level") as? JsonPrimitive)?.intOrNull ?: 0
+                val mergedLvl = maxOf(curLvl, targetLvl)
+                byId[id] = if (curObj != null) {
+                    JsonObject(curObj + ("id" to JsonPrimitive(id)) + ("level" to JsonPrimitive(mergedLvl)))
+                } else {
+                    JsonObject(obj + ("id" to JsonPrimitive(id)) + ("level" to JsonPrimitive(mergedLvl)))
+                }
+            }
+            return JsonArray(byId.entries.sortedBy { it.key }.map { it.value })
+        }
     }
 
     private fun validateAndMinifyJson(doc: String, label: String): String {

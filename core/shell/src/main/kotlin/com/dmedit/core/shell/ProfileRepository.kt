@@ -49,6 +49,9 @@ class ProfileRepository @Inject constructor(
     private val _profiles = MutableStateFlow<List<LoadedProfileBundle>>(emptyList())
     val profiles: StateFlow<List<LoadedProfileBundle>> = _profiles.asStateFlow()
 
+    private val _presetRevision = MutableStateFlow(0L)
+    val presetRevision: StateFlow<Long> = _presetRevision.asStateFlow()
+
     suspend fun loadAllProfiles(): List<LoadedProfileBundle> = withContext(Dispatchers.IO) {
         val map = LinkedHashMap<String, LoadedProfileBundle>()
 
@@ -164,6 +167,7 @@ class ProfileRepository @Inject constructor(
                 val merged = mergePresetMaps(existing, parsed.toMap())
                 val f = presetOverrideFile(profileId)
                 f.writeText(JsonObject(merged).toString(), Charsets.UTF_8)
+                _presetRevision.value += 1L
                 getPresetOverrideInfo(profileId)
             }
         }
@@ -180,41 +184,66 @@ class ProfileRepository @Inject constructor(
             val merged = mergePresetMaps(existing, newEntries)
             val f = presetOverrideFile(profileId)
             f.writeText(JsonObject(merged).toString(), Charsets.UTF_8)
+            _presetRevision.value += 1L
             getPresetOverrideInfo(profileId)
         }
     }
 
     suspend fun clearPresetOverride(profileId: String): Boolean = withContext(Dispatchers.IO) {
         val f = presetOverrideFile(profileId)
-        if (f.exists()) f.delete() else false
+        val deleted = if (f.exists()) f.delete() else false
+        if (deleted) _presetRevision.value += 1L
+        deleted
     }
 
-    private fun mergePresetMaps(
-        base: Map<String, JsonElement>,
-        extra: Map<String, JsonElement>
-    ): Map<String, JsonElement> {
-        val out = LinkedHashMap<String, JsonElement>(base)
-        for ((key, extraVal) in extra) {
-            val curVal = out[key]
-            out[key] = when {
-                curVal is JsonObject && extraVal is JsonObject -> {
-                    val mergedObj = LinkedHashMap<String, JsonElement>(curVal)
-                    for ((k2, v2) in extraVal) {
-                        if (!mergedObj.containsKey(k2)) mergedObj[k2] = v2
+    companion object {
+        private val ARRAY_OBJECT_ID_KEYS = listOf("id", "chipName", "buildingName")
+
+        internal fun mergePresetMaps(
+            base: Map<String, JsonElement>,
+            extra: Map<String, JsonElement>
+        ): Map<String, JsonElement> {
+            val out = LinkedHashMap<String, JsonElement>(base)
+            for ((key, extraVal) in extra) {
+                val curVal = out[key]
+                out[key] = when {
+                    curVal is JsonObject && extraVal is JsonObject -> {
+                        val mergedObj = LinkedHashMap<String, JsonElement>(curVal)
+                        for ((k2, v2) in extraVal) {
+                            if (!mergedObj.containsKey(k2)) mergedObj[k2] = v2
+                        }
+                        JsonObject(mergedObj)
                     }
-                    JsonObject(mergedObj)
-                }
-                curVal is JsonArray && extraVal is JsonArray -> {
-                    val mergedList = curVal.toMutableList()
-                    for (item in extraVal) {
-                        if (item !in mergedList) mergedList += item
+                    curVal is JsonArray && extraVal is JsonArray -> {
+                        val mergedList = curVal.toMutableList()
+                        val idKey = detectArrayObjectKey(curVal, extraVal)
+                        if (idKey != null) {
+                            val seenIds = mergedList.mapNotNull { (it as? JsonObject)?.get(idKey) }.toMutableSet()
+                            for (item in extraVal) {
+                                val itemId = (item as? JsonObject)?.get(idKey)
+                                if (itemId != null) {
+                                    if (seenIds.add(itemId)) mergedList += item
+                                } else if (item !in mergedList) {
+                                    mergedList += item
+                                }
+                            }
+                        } else {
+                            for (item in extraVal) {
+                                if (item !in mergedList) mergedList += item
+                            }
+                        }
+                        JsonArray(mergedList)
                     }
-                    JsonArray(mergedList)
+                    else -> extraVal
                 }
-                else -> extraVal
             }
+            return out
         }
-        return out
+
+        private fun detectArrayObjectKey(first: JsonArray, second: JsonArray): String? {
+            val sampleObj = (first.firstOrNull() as? JsonObject) ?: (second.firstOrNull() as? JsonObject) ?: return null
+            return ARRAY_OBJECT_ID_KEYS.firstOrNull { it in sampleObj }
+        }
     }
 
     suspend fun importProfileJson(rawJson: String): Result<GameProfile> = withContext(Dispatchers.IO) {

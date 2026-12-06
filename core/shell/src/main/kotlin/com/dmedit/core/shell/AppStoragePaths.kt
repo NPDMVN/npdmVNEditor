@@ -41,4 +41,21 @@ class AppStoragePaths @Inject constructor(
 
     fun getPresetOverridesDir(): File =
         File(context.filesDir, "preset_overrides").apply { mkdirs() }
+
+    companion object {
+        private val ILLEGAL_FILENAME_CHARS = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+")
+
+        /**
+         * Sanitizes a user-provided filename base so it can never traverse parent directories
+         * (`..`, `/`, `\`) or fail on Android/Windows filesystems (`:`, `*`, `?`, `"`, `<`, `>`, `|`).
+         */
+        fun sanitizeFileBaseName(rawName: String, fallback: String): String {
+            val noTraversal = rawName.trim()
+                .replace("..", "_")
+                .replace(ILLEGAL_FILENAME_CHARS, "_")
+                .trim('.', ' ', '_')
+            val safe = noTraversal.take(80).trim('.', ' ', '_')
+            return safe.ifBlank { fallback }
+        }
+    }
 }

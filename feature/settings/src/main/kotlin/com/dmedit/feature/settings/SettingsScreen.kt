@@ -120,7 +120,7 @@ fun SettingsScreen(
                 }
                 val info = state.rootInfo
                 Text(
-                    bi("Phiên bản ứng dụng: npdmVNEditor v1.2.3 (Final Release)", "App Version: npdmVNEditor v1.2.3 (Final Release)", lang),
+                    bi("Phiên bản ứng dụng: npdmVNEditor v1.3.0 (Soul Knight 8.8.1)", "App Version: npdmVNEditor v1.3.0 (Soul Knight 8.8.1)", lang),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -255,14 +255,14 @@ fun SettingsScreen(
                 Text(
                     text = if (pInfo.hasOverride) {
                         bi(
-                            "Đang dùng Preset mở rộng: ${pInfo.presetGroupsCount} nhóm / ${pInfo.totalEntriesCount} mục (gộp tự động lên trên bộ 8.8.0 gốc).",
-                            "Using extended Preset override: ${pInfo.presetGroupsCount} groups / ${pInfo.totalEntriesCount} items (merged on top of built-in 8.8.0 pack).",
+                            "Đang dùng Preset mở rộng: ${pInfo.presetGroupsCount} nhóm / ${pInfo.totalEntriesCount} mục (gộp tự động lên trên bộ 8.8.1 gốc).",
+                            "Using extended Preset override: ${pInfo.presetGroupsCount} groups / ${pInfo.totalEntriesCount} items (merged on top of built-in 8.8.1 pack).",
                             lang
                         )
                     } else {
                         bi(
-                            "Đang dùng bộ Preset 8.8.0 tích hợp sẵn (31 nhóm tài nguyên & màn chơi). Khi Soul Knight ra bản mới 8.9/9.0+, bạn có thể quét từ save mới hoặc nhập tệp JSON tại đây.",
-                            "Using built-in 8.8.0 Preset pack (31 resource & mode groups). When Soul Knight updates to 8.9/9.0+, scan a live save or import a JSON file here.",
+                            "Đang dùng bộ Preset 8.8.1 tích hợp sẵn (32 nhóm tài nguyên & màn chơi). Khi Soul Knight ra bản mới 8.8.2/8.9+, bạn có thể quét từ save mới hoặc nhập tệp JSON tại đây.",
+                            "Using built-in 8.8.1 Preset pack (32 resource & mode groups). When Soul Knight updates to 8.8.2/8.9+, scan a live save or import a JSON file here.",
                             lang
                         )
                     },

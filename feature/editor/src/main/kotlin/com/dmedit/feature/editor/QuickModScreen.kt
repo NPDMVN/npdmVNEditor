@@ -76,10 +76,12 @@ import com.dmedit.core.shell.AppLanguage
 import com.dmedit.core.shell.AppLocaleHolder
 import com.dmedit.core.shell.HealthSeverity
 import com.dmedit.core.shell.HeroOption
+import com.dmedit.core.shell.PresetCounts
 import com.dmedit.core.shell.QuickModPlan
 import com.dmedit.core.shell.QuickModTargets
 import com.dmedit.core.shell.QuickRollbackSession
 import com.dmedit.core.shell.SaveHealthReport
+import com.dmedit.core.shell.SoulKnightQuickPatchEngine
 import com.dmedit.core.shell.bi
 import java.io.File
 import java.text.SimpleDateFormat
@@ -318,6 +320,7 @@ fun QuickModScreen(
                             HeroesAndRoomCard(
                                 plan = plan,
                                 totalHeroesCount = scan.availableHeroes.size.coerceAtLeast(42),
+                                totalPetsCount = scan.availablePetsCount.coerceAtLeast(58),
                                 enabled = !busy,
                                 lang = lang,
                                 onUpdate = viewModel::updatePlan,
@@ -329,22 +332,23 @@ fun QuickModScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            InventoryAndGearCard(plan, !busy, lang, viewModel::updatePlan)
-                            WeaponsAndModesCard(plan, !busy, lang, viewModel::updatePlan)
+                            InventoryAndGearCard(plan, scan.presetCounts, !busy, lang, viewModel::updatePlan)
+                            WeaponsAndModesCard(plan, scan.presetCounts, !busy, lang, viewModel::updatePlan)
                         }
                     }
                 } else {
                     HeroesAndRoomCard(
                         plan = plan,
                         totalHeroesCount = scan.availableHeroes.size.coerceAtLeast(42),
+                        totalPetsCount = scan.availablePetsCount.coerceAtLeast(58),
                         enabled = !busy,
                         lang = lang,
                         onUpdate = viewModel::updatePlan,
                         onOpenHeroPicker = { showHeroPickerDialog = true }
                     )
                     CurrenciesCard(plan, !busy, lang, viewModel::updatePlan)
-                    InventoryAndGearCard(plan, !busy, lang, viewModel::updatePlan)
-                    WeaponsAndModesCard(plan, !busy, lang, viewModel::updatePlan)
+                    InventoryAndGearCard(plan, scan.presetCounts, !busy, lang, viewModel::updatePlan)
+                    WeaponsAndModesCard(plan, scan.presetCounts, !busy, lang, viewModel::updatePlan)
                 }
 
                 CloudSafetyAuditCard(plan = plan, lang = lang)
@@ -578,8 +582,8 @@ private fun SoulKnightNotesDialog(
             ) {
                 Text(
                     bi(
-                        "npdmVNEditor v1.2.3 • Được tạo bởi Nguyễn Phan Đức Mạnh",
-                        "npdmVNEditor v1.2.3 • Created by Nguyễn Phan Đức Mạnh",
+                        "npdmVNEditor v1.3.0 (Soul Knight 8.8.1) • Được tạo bởi Nguyễn Phan Đức Mạnh",
+                        "npdmVNEditor v1.3.0 (Soul Knight 8.8.1) • Created by Nguyễn Phan Đức Mạnh",
                         lang
                     ),
                     style = MaterialTheme.typography.labelMedium,
@@ -1012,6 +1016,7 @@ private fun DetectedFilesStrip(targets: QuickModTargets, lang: AppLanguage) {
 private fun HeroesAndRoomCard(
     plan: QuickModPlan,
     totalHeroesCount: Int,
+    totalPetsCount: Int,
     enabled: Boolean,
     lang: AppLanguage,
     onUpdate: ((QuickModPlan) -> QuickModPlan) -> Unit,
@@ -1113,7 +1118,7 @@ private fun HeroesAndRoomCard(
             CheckRow(bi("Mở khóa Full Kỹ năng 1/2/3 ($scopeSuffix)", "Unlock All Skills 1/2/3 ($scopeSuffix)", lang), plan.unlockSkills, enabled) {
                 onUpdate { p -> p.copy(unlockSkills = it) }
             }
-            CheckRow(bi("Mở khóa Full 58 Thú cưng", "Unlock All 58 Pets", lang), plan.unlockPets, enabled) {
+            CheckRow(bi("Mở khóa Full $totalPetsCount Thú cưng", "Unlock All $totalPetsCount Pets", lang), plan.unlockPets, enabled) {
                 onUpdate { p -> p.copy(unlockPets = it) }
             }
             CheckRow(bi("Bật Thẻ Hồi Sinh Miễn Phí (rebornCard)", "Enable Free Revive Card (rebornCard)", lang), plan.enableRebornCard, enabled) {
@@ -1143,6 +1148,7 @@ private fun CurrenciesCard(
                 label = bi("Đá quý (Gems)", "Gems", lang),
                 checked = plan.editGems,
                 value = plan.gemsValue,
+                maxValue = SoulKnightQuickPatchEngine.MAX_GEMS,
                 enabled = enabled,
                 onChecked = { c -> onUpdate { it.copy(editGems = c) } },
                 onValue = { v -> onUpdate { it.copy(gemsValue = v) } }
@@ -1151,6 +1157,7 @@ private fun CurrenciesCard(
                 label = bi("Cá khô / Fish Chips (⚠ Rủi ro cao — tiền IAP)", "Fish Chips (⚠ High Risk — IAP Currency)", lang),
                 checked = plan.editFishChips,
                 value = plan.fishChipsValue,
+                maxValue = SoulKnightQuickPatchEngine.MAX_FISH_CHIPS,
                 enabled = enabled,
                 onChecked = { c -> onUpdate { it.copy(editFishChips = c) } },
                 onValue = { v -> onUpdate { it.copy(fishChipsValue = v) } }
@@ -1159,6 +1166,7 @@ private fun CurrenciesCard(
                 label = bi("Xu Mùa giải (Season Coin)", "Season Coins", lang),
                 checked = plan.editSeasonCoins,
                 value = plan.seasonCoinsValue,
+                maxValue = SoulKnightQuickPatchEngine.MAX_SEASON_COINS,
                 enabled = enabled,
                 onChecked = { c -> onUpdate { it.copy(editSeasonCoins = c) } },
                 onValue = { v -> onUpdate { it.copy(seasonCoinsValue = v) } }
@@ -1167,6 +1175,7 @@ private fun CurrenciesCard(
                 label = bi("Tiền Sắt Đảo Điên (Escape Money)", "Escape Iron Money", lang),
                 checked = plan.editEscapeMoney,
                 value = plan.escapeMoneyValue,
+                maxValue = SoulKnightQuickPatchEngine.MAX_ESCAPE_MONEY,
                 enabled = enabled,
                 onChecked = { c -> onUpdate { it.copy(editEscapeMoney = c) } },
                 onValue = { v -> onUpdate { it.copy(escapeMoneyValue = v) } }
@@ -1179,6 +1188,7 @@ private fun CurrenciesCard(
 @Composable
 private fun InventoryAndGearCard(
     plan: QuickModPlan,
+    counts: PresetCounts,
     enabled: Boolean,
     lang: AppLanguage,
     onUpdate: ((QuickModPlan) -> QuickModPlan) -> Unit
@@ -1197,8 +1207,8 @@ private fun InventoryAndGearCard(
             Spacer(modifier = Modifier.height(4.dp))
             CheckRow(
                 bi(
-                    "Nạp Full 133 Nguyên liệu, Mảnh phép, Mảnh skin & Băng nhạc (x${plan.materialQty})",
-                    "Add All 133 Materials, Fragments, Skill Books & Tapes (x${plan.materialQty})",
+                    "Nạp Full ${counts.materials} Nguyên liệu, Mảnh phép, Mảnh skin, Cơ giáp & Băng nhạc (x${plan.materialQty})",
+                    "Add All ${counts.materials} Materials, Fragments, Mech Parts, Skill Books & Tapes (x${plan.materialQty})",
                     lang
                 ),
                 plan.fullMaterials,
@@ -1222,21 +1232,21 @@ private fun InventoryAndGearCard(
                 }
             }
             CheckRow(
-                bi("Nạp Full 47 Hạt giống vườn (x${plan.seedQty})", "Add All 47 Garden Seeds (x${plan.seedQty})", lang),
+                bi("Nạp Full ${counts.seeds} Hạt giống vườn (x${plan.seedQty})", "Add All ${counts.seeds} Garden Seeds (x${plan.seedQty})", lang),
                 plan.fullSeeds,
                 enabled
             ) {
                 onUpdate { p -> p.copy(fullSeeds = it) }
             }
             CheckRow(
-                bi("Nạp & Mở khóa Full 280 Bản vẽ (Researched)", "Unlock All 280 Blueprints (Researched)", lang),
+                bi("Nạp & Mở khóa Full ${counts.blueprints} Bản vẽ (Researched)", "Unlock All ${counts.blueprints} Blueprints (Researched)", lang),
                 plan.fullBlueprints,
                 enabled
             ) {
                 onUpdate { p -> p.copy(fullBlueprints = it) }
             }
             CheckRow(
-                bi("Nạp Full 229 Phiếu vũ khí/hệ số (x${plan.ticketQty})", "Add All 229 Vouchers & Tickets (x${plan.ticketQty})", lang),
+                bi("Nạp Full ${counts.tickets} Phiếu vũ khí/hệ số (x${plan.ticketQty})", "Add All ${counts.tickets} Vouchers & Tickets (x${plan.ticketQty})", lang),
                 plan.fullTickets,
                 enabled
             ) {
@@ -1250,14 +1260,14 @@ private fun InventoryAndGearCard(
                 onUpdate { p -> p.copy(unlockGardenAndMoto = it) }
             }
             CheckRow(
-                bi("Mở khóa Full 32 Vũ khí Thần thoại cấp 3", "Unlock All 32 Mythic Weapons (Lv.3)", lang),
+                bi("Mở khóa Full ${counts.mythicWeapons} Vũ khí Thần thoại cấp 3", "Unlock All ${counts.mythicWeapons} Mythic Weapons (Lv.3)", lang),
                 plan.fullMythicWeapons,
                 enabled
             ) {
                 onUpdate { p -> p.copy(fullMythicWeapons = it) }
             }
             CheckRow(
-                bi("Mở khóa Full 15 Trang sức (độ bền chuẩn 100)", "Unlock All 15 Jewelry (Legit Durability 100)", lang),
+                bi("Mở khóa Full ${counts.jewelry} Trang sức (độ bền chuẩn 100)", "Unlock All ${counts.jewelry} Jewelry (Legit Durability 100)", lang),
                 plan.fullJewelry,
                 enabled
             ) {
@@ -1270,10 +1280,13 @@ private fun InventoryAndGearCard(
 @Composable
 private fun WeaponsAndModesCard(
     plan: QuickModPlan,
+    counts: PresetCounts,
     enabled: Boolean,
     lang: AppLanguage,
     onUpdate: ((QuickModPlan) -> QuickModPlan) -> Unit
 ) {
+    val forgeVi = String.format(Locale.GERMAN, "%,d", counts.forgeWeapons)
+    val forgeEn = String.format(Locale.US, "%,d", counts.forgeWeapons)
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -1299,14 +1312,25 @@ private fun WeaponsAndModesCard(
             }
             CheckRow(
                 bi(
-                    "Mở Full 5 Bản đồ, 3 Trụ, 15 Tướng & 22 Nâng cấp Đảo Điên (Escape)",
-                    "Unlock All 5 Escape Maps, 3 Beacons, 15 Heroes & 22 Base Upgrades",
+                    "Mở Full ${counts.escapeScenes} Bản đồ, ${counts.escapeBeacons} Trụ, ${counts.escapeHeroes} Tướng, ${counts.escapeNpcs} NPC & ${counts.escapeUpgrades} Nâng cấp Đảo Điên (Escape)",
+                    "Unlock All ${counts.escapeScenes} Escape Maps, ${counts.escapeBeacons} Beacons, ${counts.escapeHeroes} Heroes, ${counts.escapeNpcs} NPCs & ${counts.escapeUpgrades} Base Upgrades",
                     lang
                 ),
                 plan.unlockEscapeMapsAndBase,
                 enabled
             ) {
                 onUpdate { p -> p.copy(unlockEscapeMapsAndBase = it) }
+            }
+            CheckRow(
+                bi(
+                    "Mở khóa Full ${counts.escapeCraftBlueprints} Bản vẽ chế tạo Workshop Đảo Điên",
+                    "Unlock All ${counts.escapeCraftBlueprints} Escape Workshop Craft Blueprints",
+                    lang
+                ),
+                plan.unlockEscapeCraftBlueprints,
+                enabled
+            ) {
+                onUpdate { p -> p.copy(unlockEscapeCraftBlueprints = it) }
             }
             CheckRow(
                 bi(
@@ -1320,21 +1344,21 @@ private fun WeaponsAndModesCard(
                 onUpdate { p -> p.copy(autoCreateMissingModeFiles = it) }
             }
             CheckRow(
-                bi("Mở Full 175 Vũ khí Tiến hóa & Skin vũ khí", "Unlock All 175 Weapon Evolutions & Weapon Skins", lang),
+                bi("Mở Full ${counts.weaponEvolutions} Vũ khí Tiến hóa & Skin vũ khí", "Unlock All ${counts.weaponEvolutions} Weapon Evolutions & Weapon Skins", lang),
                 plan.fullWeaponEvolutions,
                 enabled
             ) {
                 onUpdate { p -> p.copy(fullWeaponEvolutions = it) }
             }
             CheckRow(
-                bi("Mở Rèn & Sổ tay Full 1.038 Vũ khí (Bàn Rèn + Hầm ≥ 8 lần)", "Unlock All 1,038 Weapons in Forge Table & Cellar (≥ 8 pickups)", lang),
+                bi("Mở Rèn & Sổ tay Full $forgeVi Vũ khí (Bàn Rèn + Hầm ≥ 8 lần)", "Unlock All $forgeEn Weapons in Forge Table & Cellar (≥ 8 pickups)", lang),
                 plan.unlockAllForgeWeapons,
                 enabled
             ) {
                 onUpdate { p -> p.copy(unlockAllForgeWeapons = it) }
             }
             CheckRow(
-                bi("Nạp Full 20 Chip Lv.10 + Kỹ năng Mùa giải", "Max All 20 Season Chips (Lv.10) + Season Skills", lang),
+                bi("Nạp Full ${counts.seasonChips} Chip Lv.10 + Kỹ năng Mùa giải", "Max All ${counts.seasonChips} Season Chips (Lv.10) + Season Skills", lang),
                 plan.fullSeasonChipsAndSkills,
                 enabled
             ) {
@@ -1348,14 +1372,14 @@ private fun WeaponsAndModesCard(
                 onUpdate { p -> p.copy(expandEscapeStorage = it) }
             }
             CheckRow(
-                bi("Nạp Full 25 Quái vật Lv.5, 35 Ấn ký Lv.8 & 28 Màn Quái vật", "Max 25 Monsters (Lv.5), 35 Emblems (Lv.8) & 28 Monster Rise Stages", lang),
+                bi("Nạp Full ${counts.monsters} Quái vật Lv.5, ${counts.emblems} Ấn ký Lv.8 & ${counts.monsterStages} Màn Quái vật", "Max ${counts.monsters} Monsters (Lv.5), ${counts.emblems} Emblems (Lv.8) & ${counts.monsterStages} Monster Rise Stages", lang),
                 plan.fullMonsterRise,
                 enabled
             ) {
                 onUpdate { p -> p.copy(fullMonsterRise = it) }
             }
             CheckRow(
-                bi("Mở khóa Full 11 Hiệu ứng kết liễu (misc_data)", "Unlock All 11 Kill Effects (misc_data)", lang),
+                bi("Mở khóa Full ${counts.killEffects} Hiệu ứng kết liễu (misc_data)", "Unlock All ${counts.killEffects} Kill Effects (misc_data)", lang),
                 plan.fullKillEffects,
                 enabled
             ) {
@@ -1389,6 +1413,7 @@ private fun CurrencyCheckRow(
     label: String,
     checked: Boolean,
     value: Long,
+    maxValue: Long,
     enabled: Boolean,
     onChecked: (Boolean) -> Unit,
     onValue: (Long) -> Unit
@@ -1407,8 +1432,15 @@ private fun CurrencyCheckRow(
         OutlinedTextField(
             value = text,
             onValueChange = { raw ->
-                text = raw
-                raw.toLongOrNull()?.let { onValue(it.coerceAtLeast(0L)) }
+                val digits = raw.filter { it.isDigit() }
+                if (digits.isEmpty()) {
+                    text = ""
+                } else {
+                    val parsed = digits.toLongOrNull() ?: maxValue
+                    val clamped = parsed.coerceIn(0L, maxValue)
+                    text = clamped.toString()
+                    onValue(clamped)
+                }
             },
             enabled = enabled && checked,
             singleLine = true,

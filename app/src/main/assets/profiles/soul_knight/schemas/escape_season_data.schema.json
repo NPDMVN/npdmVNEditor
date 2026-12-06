@@ -2,8 +2,9 @@
   "schemaVersion": 2,
   "id": "sk_escape_season_data",
   "title": "Soul Knight — Mùa giải Đảo Điên / Escape (escape_season_data)",
-  "description": "Chỉnh Tiền Sắt, mở rộng sức chứa Túi đồ / Kho / Két an toàn và cấp cúp vàng.",
+  "description": "Chỉnh Tiền Sắt, sức chứa Túi/Kho/Két, mở khóa 6 bản đồ, 4 trụ, 41 tướng, 2 NPC, 22 nâng cấp và 83 bản vẽ chế tạo Đảo Điên (chuẩn 8.8.1).",
   "catalogRef": "catalogs/items_vi_en.json",
+  "presetRef": "presets/full_resources_80810.json",
   "sections": [
     {
       "id": "escape_currency",
@@ -41,6 +42,12 @@
           "safeMax": 3,
           "step": 1,
           "quickAddPresets": [1, 3]
+        },
+        {
+          "type": "boolean_switch",
+          "id": "escape_tutorial_done",
+          "label": "Đã hoàn thành hướng dẫn Đảo Điên (hasEscapedTutorial)",
+          "jsonPath": "$.hasEscapedTutorial"
         }
       ]
     },
@@ -51,35 +58,134 @@
         {
           "type": "number_stepper",
           "id": "bag_slots",
-          "label": "Số ô Túi đồ (playerBag.slotCount)",
+          "label": "Số ô Túi đồ (playerBag.slotCount — chuẩn max 70)",
           "jsonPath": "$.playerBag.slotCount",
           "min": 10,
           "max": 500,
-          "safeMax": 120,
+          "safeMax": 70,
           "step": 10,
-          "quickAddPresets": [20, 50, 100]
+          "quickAddPresets": [20, 50, 70]
         },
         {
           "type": "number_stepper",
           "id": "warehouse_slots",
-          "label": "Số ô Kho chứa (warehouse.slotCount)",
+          "label": "Số ô Kho chứa (warehouse.slotCount — chuẩn Lv.9 = 320)",
           "jsonPath": "$.warehouse.slotCount",
           "min": 20,
           "max": 1000,
-          "safeMax": 500,
+          "safeMax": 320,
           "step": 20,
-          "quickAddPresets": [50, 100, 320]
+          "quickAddPresets": [60, 120, 320]
         },
         {
           "type": "number_stepper",
           "id": "safe_slots",
-          "label": "Số ô Két an toàn (safeSlots.slotCount)",
+          "label": "Số ô Két an toàn (safeSlots.slotCount — chuẩn max 2)",
           "jsonPath": "$.safeSlots.slotCount",
           "min": 1,
           "max": 50,
-          "safeMax": 12,
+          "safeMax": 2,
           "step": 1,
-          "quickAddPresets": [2, 4, 8]
+          "quickAddPresets": [1, 2]
+        },
+        {
+          "type": "number_stepper",
+          "id": "talisman_slots",
+          "label": "Số ô Bùa (talismanSlots.slotCount — chuẩn max 4)",
+          "jsonPath": "$.talismanSlots.slotCount",
+          "min": 1,
+          "max": 10,
+          "safeMax": 4,
+          "step": 1,
+          "quickAddPresets": [1, 2, 4]
+        }
+      ]
+    },
+    {
+      "id": "escape_unlocks",
+      "title": "Mở khóa Đảo Điên (8.8.1)",
+      "fields": [
+        {
+          "type": "preset_action",
+          "id": "escape_scenes_full",
+          "label": "Mở khóa 6 Bản đồ Đảo Điên (visitedEscapeSceneNames)",
+          "jsonPath": "$.visitedEscapeSceneNames",
+          "description": "Mở toàn bộ Scene_Escape_1 đến Scene_Escape_6.",
+          "presetKey": "escape_scenes_all",
+          "overwriteExisting": false,
+          "buttonLabel": "Mở Full 6 Bản đồ"
+        },
+        {
+          "type": "preset_action",
+          "id": "escape_beacons_full",
+          "label": "Kích hoạt 4 Trụ dịch chuyển (activatedBeacons)",
+          "jsonPath": "$.activatedBeacons",
+          "description": "Mở Scene1_0, Scene2_0, Scene3_0 và Scene3_1.",
+          "presetKey": "escape_beacons_all",
+          "overwriteExisting": false,
+          "buttonLabel": "Mở Full 4 Trụ dịch chuyển"
+        },
+        {
+          "type": "preset_action",
+          "id": "escape_heroes_full",
+          "label": "Mở khóa 41 Tướng Đảo Điên (unlockedHeroes)",
+          "jsonPath": "$.unlockedHeroes",
+          "description": "Mở toàn bộ 41 tướng giải cứu (ID 1..41).",
+          "presetKey": "escape_heroes_all",
+          "overwriteExisting": false,
+          "buttonLabel": "Mở Full 41 Tướng"
+        },
+        {
+          "type": "preset_action",
+          "id": "escape_rescued_heroes_full",
+          "label": "Đánh dấu đã giải cứu 41 Tướng (rescuedHeroes)",
+          "jsonPath": "$.rescuedHeroes",
+          "description": "Đồng bộ danh sách 41 tướng đã giải cứu (ID 1..41) khớp với unlockedHeroes.",
+          "presetKey": "escape_heroes_all",
+          "overwriteExisting": false,
+          "buttonLabel": "Đồng bộ 41 Tướng giải cứu"
+        },
+        {
+          "type": "preset_action",
+          "id": "escape_npcs_full",
+          "label": "Giải cứu 2 NPC Căn cứ (rescuedNpcIds)",
+          "jsonPath": "$.rescuedNpcIds",
+          "description": "Gồm Nhà thám hiểm (esc_npc_explorer) và Huấn luyện viên (esc_npc_trainer).",
+          "presetKey": "escape_npcs_all",
+          "overwriteExisting": false,
+          "buttonLabel": "Mở 2 NPC Căn cứ"
+        },
+        {
+          "type": "preset_action",
+          "id": "escape_buildings_full",
+          "label": "Nâng cấp Max 7 Công trình Căn cứ (buildings)",
+          "jsonPath": "$.buildings",
+          "description": "Nâng tối đa Tent (1), Researcher (1), BeaconTeleporter (1), Kitchen (3), Medical (5), Workshop (6), Warehouse (9).",
+          "presetKey": "escape_buildings_max",
+          "dedupeKey": "buildingName",
+          "overwriteExisting": true,
+          "buttonLabel": "Max 7 Công trình Căn cứ"
+        },
+        {
+          "type": "preset_action",
+          "id": "escape_upgrades_full",
+          "label": "Hoàn thành 22 Nâng cấp Căn cứ (upgradeBlueprints)",
+          "jsonPath": "$.upgradeBlueprints",
+          "description": "Đánh dấu hoàn thành toàn bộ 22 bản nâng cấp túi, máu, né tránh & ô bùa.",
+          "presetKey": "escape_upgrade_blueprints_all",
+          "dedupeKey": "id",
+          "overwriteExisting": true,
+          "buttonLabel": "Mở Full 22 Nâng cấp"
+        },
+        {
+          "type": "preset_action",
+          "id": "escape_craft_blueprints_full",
+          "label": "Mở khóa 83 Bản vẽ chế tạo Workshop (unlockedCraftBlueprintIds)",
+          "jsonPath": "$.unlockedCraftBlueprintIds",
+          "description": "Mở riêng toàn bộ 83 bản vẽ chế tạo giáp, ba lô, thực phẩm & vũ khí Đảo Điên.",
+          "presetKey": "escape_craft_blueprints_all",
+          "overwriteExisting": false,
+          "buttonLabel": "Mở Full 83 Bản vẽ chế tạo"
         }
       ]
     }

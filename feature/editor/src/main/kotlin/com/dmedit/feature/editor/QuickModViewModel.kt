@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.dmedit.core.nativebridge.RustCoreEngine
 import com.dmedit.core.shell.AppLocaleHolder
 import com.dmedit.core.shell.AppStoragePaths
+import com.dmedit.core.shell.ProfileRepository
 import com.dmedit.core.shell.QuickModPlan
 import com.dmedit.core.shell.QuickModScanResult
 import com.dmedit.core.shell.QuickRollbackSession
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,7 +47,8 @@ class QuickModViewModel @Inject constructor(
     private val engine: SoulKnightQuickPatchEngine,
     private val advancedTools: SoulKnightAdvancedTools,
     private val settingsRepository: SettingsRepository,
-    private val storagePaths: AppStoragePaths
+    private val storagePaths: AppStoragePaths,
+    private val profileRepository: ProfileRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(QuickModUiState())
@@ -53,6 +56,12 @@ class QuickModViewModel @Inject constructor(
 
     init {
         rescan()
+        viewModelScope.launch {
+            profileRepository.presetRevision.drop(1).collect {
+                val updatedCounts = engine.loadCurrentPresetCounts()
+                _uiState.update { st -> st.copy(scan = st.scan.copy(presetCounts = updatedCounts)) }
+            }
+        }
     }
 
     fun rescan(preferredUid: String? = null) {
@@ -160,7 +169,8 @@ class QuickModViewModel @Inject constructor(
                     fullMonsterRise = true,
                     fullKillEffects = true,
                     unlockAllGameModes = true,
-                    unlockEscapeMapsAndBase = true
+                    unlockEscapeMapsAndBase = true,
+                    unlockEscapeCraftBlueprints = true
                 ),
                 statusMessage = bi(
                     "Đã chọn Full Offline (toàn bộ 42 tướng, 100% skin, vật phẩm & màn chơi — giữ tắt Cá khô).",
@@ -199,7 +209,8 @@ class QuickModViewModel @Inject constructor(
                     fullMonsterRise = false,
                     fullKillEffects = false,
                     unlockAllGameModes = false,
-                    unlockEscapeMapsAndBase = false
+                    unlockEscapeMapsAndBase = false,
+                    unlockEscapeCraftBlueprints = false
                 )
             )
         }
@@ -209,16 +220,24 @@ class QuickModViewModel @Inject constructor(
         val state = _uiState.value
         if (state.isApplying || state.isScanning || state.isBusyTool) return
         if (state.plan.selectedCount == 0) {
-            _uiState.update { it.copy(errorMessage = "Bạn chưa tích chọn mục nào!") }
+            _uiState.update {
+                it.copy(errorMessage = bi("Bạn chưa tích chọn mục nào!", "Please select at least one option first!"))
+            }
             return
         }
 
         viewModelScope.launch {
+            val uidDisplay = state.scan.selectedUid.ifBlank { bi("Khách", "Guest") }
             _uiState.update {
                 it.copy(
                     isApplying = true,
                     lastApplySucceeded = false,
-                    progressLogs = listOf("Bắt đầu áp dụng ${state.plan.selectedCount} mục cho UID ${state.scan.selectedUid.ifBlank { "Khách" }}..."),
+                    progressLogs = listOf(
+                        bi(
+                            "Bắt đầu áp dụng ${state.plan.selectedCount} mục cho UID $uidDisplay...",
+                            "Applying ${state.plan.selectedCount} option(s) for UID $uidDisplay..."
+                        )
+                    ),
                     statusMessage = null,
                     errorMessage = null
                 )
@@ -247,7 +266,10 @@ class QuickModViewModel @Inject constructor(
                         rollbackHistory = refreshedHistory,
                         availableSkdbFiles = refreshedBackups,
                         lastApplySucceeded = true,
-                        statusMessage = "✓ Hoàn tất! Đã sửa & kiểm chứng ${applied.updatedFilesCount} tệp$bkNote"
+                        statusMessage = bi(
+                            "✓ Hoàn tất! Đã sửa & kiểm chứng ${applied.updatedFilesCount} tệp$bkNote",
+                            "✓ Done! Patched & verified ${applied.updatedFilesCount} file(s)$bkNote"
+                        )
                     )
                 }
             }.onFailure { err ->
@@ -256,7 +278,7 @@ class QuickModViewModel @Inject constructor(
                         isApplying = false,
                         rollbackHistory = refreshedHistory,
                         availableSkdbFiles = refreshedBackups,
-                        errorMessage = "Áp dụng thất bại: ${err.message}"
+                        errorMessage = bi("Áp dụng thất bại: ${err.message}", "Apply failed: ${err.message}")
                     )
                 }
             }
@@ -276,7 +298,10 @@ class QuickModViewModel @Inject constructor(
                 it.copy(
                     isBusyTool = true,
                     errorMessage = null,
-                    statusMessage = "Đang khôi phục phiên '${session.summary}'..."
+                    statusMessage = bi(
+                        "Đang khôi phục phiên '${session.summary}'...",
+                        "Restoring session '${session.summary}'..."
+                    )
                 )
             }
             engine.rollbackSession(session)
@@ -291,8 +316,14 @@ class QuickModViewModel @Inject constructor(
                             isBusyTool = false,
                             scan = newScan,
                             rollbackHistory = history,
-                            progressLogs = it.progressLogs + "↺ Đã khôi phục nguyên trạng $count tệp (${session.summary}).",
-                            statusMessage = "✓ Đã hoàn tác nguyên trạng $count tệp!"
+                            progressLogs = it.progressLogs + bi(
+                                "↺ Đã khôi phục nguyên trạng $count tệp (${session.summary}).",
+                                "↺ Restored $count original file(s) (${session.summary})."
+                            ),
+                            statusMessage = bi(
+                                "✓ Đã hoàn tác nguyên trạng $count tệp!",
+                                "✓ Rolled back $count original file(s)!"
+                            )
                         )
                     }
                 }
@@ -301,7 +332,7 @@ class QuickModViewModel @Inject constructor(
                         it.copy(
                             isBusyTool = false,
                             statusMessage = null,
-                            errorMessage = "Hoàn tác thất bại: ${err.message}"
+                            errorMessage = bi("Hoàn tác thất bại: ${err.message}", "Rollback failed: ${err.message}")
                         )
                     }
                 }
@@ -322,7 +353,13 @@ class QuickModViewModel @Inject constructor(
         val state = _uiState.value
         if (state.isApplying || state.isBusyTool) return
         viewModelScope.launch {
-            _uiState.update { it.copy(isBusyTool = true, errorMessage = null, statusMessage = "Đang chuẩn hóa cấu trúc Save...") }
+            _uiState.update {
+                it.copy(
+                    isBusyTool = true,
+                    errorMessage = null,
+                    statusMessage = bi("Đang chuẩn hóa cấu trúc Save...", "Repairing save structure...")
+                )
+            }
             advancedTools.repairSaveHealth(state.scan)
                 .onSuccess { res ->
                     val newReport = advancedTools.auditSaveHealth(state.scan)
@@ -333,7 +370,10 @@ class QuickModViewModel @Inject constructor(
                             healthReport = newReport,
                             rollbackHistory = history,
                             progressLogs = it.progressLogs + res.summaryLines,
-                            statusMessage = "✓ Đã kiểm tra & chuẩn hóa ${res.fixedFilesCount} tệp!"
+                            statusMessage = bi(
+                                "✓ Đã kiểm tra & chuẩn hóa ${res.fixedFilesCount} tệp!",
+                                "✓ Audited & repaired ${res.fixedFilesCount} file(s)!"
+                            )
                         )
                     }
                 }
@@ -342,7 +382,7 @@ class QuickModViewModel @Inject constructor(
                         it.copy(
                             isBusyTool = false,
                             statusMessage = null,
-                            errorMessage = "Chuẩn hóa thất bại: ${err.message}"
+                            errorMessage = bi("Chuẩn hóa thất bại: ${err.message}", "Auto-repair failed: ${err.message}")
                         )
                     }
                 }
@@ -362,7 +402,10 @@ class QuickModViewModel @Inject constructor(
                 it.copy(
                     isBusyTool = true,
                     errorMessage = null,
-                    statusMessage = "Đang chuyển save từ UID $sourceUid → UID $targetUid..."
+                    statusMessage = bi(
+                        "Đang chuyển save từ UID $sourceUid → UID $targetUid...",
+                        "Cloning save from UID $sourceUid → UID $targetUid..."
+                    )
                 )
             }
             advancedTools.cloneSaveBetweenUids(state.scan, sourceUid, targetUid)
@@ -376,7 +419,10 @@ class QuickModViewModel @Inject constructor(
                             rollbackHistory = history,
                             lastApplySucceeded = true,
                             progressLogs = it.progressLogs + res.logs,
-                            statusMessage = "✓ Đã chuyển ${res.copiedFilesCount} tệp & ${res.syncedPrefsKeys} khóa từ UID $sourceUid → UID $targetUid!"
+                            statusMessage = bi(
+                                "✓ Đã chuyển ${res.copiedFilesCount} tệp & ${res.syncedPrefsKeys} khóa từ UID $sourceUid → UID $targetUid!",
+                                "✓ Cloned ${res.copiedFilesCount} file(s) & ${res.syncedPrefsKeys} keys from UID $sourceUid → UID $targetUid!"
+                            )
                         )
                     }
                 }
@@ -385,7 +431,7 @@ class QuickModViewModel @Inject constructor(
                         it.copy(
                             isBusyTool = false,
                             statusMessage = null,
-                            errorMessage = "Chuyển UID thất bại: ${err.message}"
+                            errorMessage = bi("Chuyển UID thất bại: ${err.message}", "UID clone failed: ${err.message}")
                         )
                     }
                 }
@@ -401,7 +447,10 @@ class QuickModViewModel @Inject constructor(
                 it.copy(
                     isBusyTool = true,
                     errorMessage = null,
-                    statusMessage = "Đang nạp ${skdbFile.name} sang UID $targetUid..."
+                    statusMessage = bi(
+                        "Đang nạp ${skdbFile.name} sang UID $targetUid...",
+                        "Importing ${skdbFile.name} into UID $targetUid..."
+                    )
                 )
             }
             advancedTools.importSkdbToActiveUid(state.scan, skdbFile, targetUid)
@@ -415,7 +464,10 @@ class QuickModViewModel @Inject constructor(
                             rollbackHistory = history,
                             lastApplySucceeded = true,
                             progressLogs = it.progressLogs + res.logs,
-                            statusMessage = "✓ Đã nạp ${res.copiedFilesCount} tệp từ ${skdbFile.name} sang UID $targetUid!"
+                            statusMessage = bi(
+                                "✓ Đã nạp ${res.copiedFilesCount} tệp từ ${skdbFile.name} sang UID $targetUid!",
+                                "✓ Imported ${res.copiedFilesCount} file(s) from ${skdbFile.name} into UID $targetUid!"
+                            )
                         )
                     }
                 }
@@ -424,7 +476,10 @@ class QuickModViewModel @Inject constructor(
                         it.copy(
                             isBusyTool = false,
                             statusMessage = null,
-                            errorMessage = "Nạp .skdb sang UID thất bại: ${err.message}"
+                            errorMessage = bi(
+                                "Nạp .skdb sang UID thất bại: ${err.message}",
+                                "Import .skdb to UID failed: ${err.message}"
+                            )
                         )
                     }
                 }
@@ -437,7 +492,14 @@ class QuickModViewModel @Inject constructor(
         viewModelScope.launch {
             val ok = engine.launchGame(pkg)
             if (!ok) {
-                _uiState.update { it.copy(errorMessage = "Không thể mở tự động '$pkg' — hãy mở từ màn hình chính giả lập.") }
+                _uiState.update {
+                    it.copy(
+                        errorMessage = bi(
+                            "Không thể mở tự động '$pkg' — hãy mở từ màn hình chính giả lập.",
+                            "Could not auto-launch '$pkg' — please launch it from your home screen."
+                        )
+                    )
+                }
             }
         }
     }

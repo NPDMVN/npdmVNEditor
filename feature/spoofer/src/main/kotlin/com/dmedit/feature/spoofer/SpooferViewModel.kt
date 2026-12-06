@@ -10,6 +10,7 @@ import com.dmedit.core.shell.AndroidRootBackend
 import com.dmedit.core.shell.AppStoragePaths
 import com.dmedit.core.shell.ProfileRepository
 import com.dmedit.core.shell.SettingsRepository
+import com.dmedit.core.shell.SoulKnightFormatSyncer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,8 @@ class SpooferViewModel @Inject constructor(
     private val rootBackend: AndroidRootBackend,
     private val profileRepository: ProfileRepository,
     private val settingsRepository: SettingsRepository,
-    private val storagePaths: AppStoragePaths
+    private val storagePaths: AppStoragePaths,
+    private val formatSyncer: SoulKnightFormatSyncer
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SpooferState(isLoading = true))
@@ -46,12 +48,15 @@ class SpooferViewModel @Inject constructor(
                 val profiles = profileRepository.profiles.value.ifEmpty { profileRepository.loadAllProfiles() }
                 val bundle = profiles.firstOrNull { it.profile.id == settings.activeProfileId } ?: profiles.first()
                 val rootInfo = rootProber.probe()
-                val pkg = settings.activePackageOverride?.ifBlank { null }
-                    ?: bundle.profile.packages.firstOrNull().orEmpty()
-
                 check(rootInfo.hasRoot) { rootInfo.diagnosticMessage }
 
-                val prefsPath = rootBackend.resolveSharedPrefsPath(rootInfo.activeUserId, pkg, bundle.profile)
+                val installed = rootBackend.listInstalledPackages()
+                val pkg = settings.activePackageOverride?.ifBlank { null }
+                    ?: bundle.profile.packages.firstOrNull { it in installed }
+                    ?: bundle.profile.packages.firstOrNull().orEmpty()
+
+                val prefsPath = formatSyncer.resolveActualPrefsPath(rootInfo.activeUserId, pkg, bundle.profile)
+                    ?: rootBackend.resolveSharedPrefsPath(rootInfo.activeUserId, pkg, bundle.profile)
                 val foundAccountKeys = if (rootBackend.exists(prefsPath)) {
                     val xml = rootBackend.readBytes(prefsPath).getOrThrow().toString(Charsets.UTF_8)
                     withContext(Dispatchers.Default) {
@@ -95,7 +100,8 @@ class SpooferViewModel @Inject constructor(
                 val bundle = profiles.firstOrNull { it.profile.id == settings.activeProfileId } ?: profiles.first()
                 val rootInfo = rootProber.probe()
                 val pkg = _state.value.packageName
-                val prefsPath = rootBackend.resolveSharedPrefsPath(rootInfo.activeUserId, pkg, bundle.profile)
+                val prefsPath = formatSyncer.resolveActualPrefsPath(rootInfo.activeUserId, pkg, bundle.profile)
+                    ?: rootBackend.resolveSharedPrefsPath(rootInfo.activeUserId, pkg, bundle.profile)
                 val xml = rootBackend.readBytes(prefsPath).getOrThrow().toString(Charsets.UTF_8)
                 val cleaned = withContext(Dispatchers.Default) {
                     rustCore.sanitizePlayerPrefs(xml, bundle.profile.sanitizer)

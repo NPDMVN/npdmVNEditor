@@ -38,12 +38,12 @@ class CrashActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("dmedit gặp sự cố ngoài ý muốn!", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.error)
+                        Text("npdmVNEditor gặp sự cố ngoài ý muốn!", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.error)
                         Text("Đường dẫn nhật ký: $logPath", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = {
                                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("dmedit_crash_log", logText))
+                                cm.setPrimaryClip(ClipData.newPlainText("npdmVNEditor_crash_log", logText))
                             }) { Text("Sao chép Log") }
                             OutlinedButton(onClick = {
                                 startActivity(Intent(this@CrashActivity, MainActivity::class.java).apply {

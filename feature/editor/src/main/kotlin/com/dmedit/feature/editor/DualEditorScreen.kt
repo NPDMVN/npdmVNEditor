@@ -1,6 +1,7 @@
 package com.dmedit.feature.editor
 
 import android.graphics.Typeface
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dmedit.core.model.ChangeType
 import com.dmedit.core.model.DataFormat
+import com.dmedit.core.shell.AppLanguage
 import com.dmedit.core.shell.AppLocaleHolder
 import com.dmedit.core.shell.bi
 import io.github.rosemoe.sora.event.ContentChangeEvent
@@ -91,6 +93,19 @@ fun DualEditorScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lang by AppLocaleHolder.language.collectAsStateWithLifecycle()
     var soraRef by remember { mutableStateOf<CodeEditor?>(null) }
+    var showUnsavedExitDialog by remember { mutableStateOf(false) }
+
+    val handleBackNavigation: () -> Unit = {
+        if (state.isDirty && !state.isSaving) {
+            showUnsavedExitDialog = true
+        } else {
+            onNavigateBack()
+        }
+    }
+
+    BackHandler(enabled = state.isDirty && !state.isSaving) {
+        showUnsavedExitDialog = true
+    }
 
     LaunchedEffect(filePath, profileId, archivePath, archiveEntryPath) {
         viewModel.openFile(
@@ -120,7 +135,7 @@ fun DualEditorScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = handleBackNavigation) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = bi("Quay lại", "Back", lang))
                     }
                 },
@@ -169,31 +184,31 @@ fun DualEditorScreen(
                     }
 
                     IconButton(onClick = viewModel::undo, enabled = state.canUndo && !state.isSaving) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Hoàn tác (Ctrl+Z)")
+                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = bi("Hoàn tác (Ctrl+Z)", "Undo (Ctrl+Z)", lang))
                     }
                     IconButton(onClick = viewModel::redo, enabled = state.canRedo && !state.isSaving) {
-                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Làm lại (Ctrl+Y)")
+                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = bi("Làm lại (Ctrl+Y)", "Redo (Ctrl+Y)", lang))
                     }
                     IconButton(onClick = viewModel::toggleFindReplace) {
-                        Icon(Icons.Default.Search, contentDescription = "Tìm & thay thế (Ctrl+F)")
+                        Icon(Icons.Default.Search, contentDescription = bi("Tìm & thay thế (Ctrl+F)", "Find & Replace (Ctrl+F)", lang))
                     }
                     if (state.format == DataFormat.JSON) {
                         IconButton(onClick = viewModel::beautifyJson, enabled = !state.isSaving) {
-                            Icon(Icons.Default.AutoFixHigh, contentDescription = "Định dạng JSON")
+                            Icon(Icons.Default.AutoFixHigh, contentDescription = bi("Định dạng JSON", "Format JSON", lang))
                         }
                     }
                     IconButton(onClick = viewModel::reloadFromDisk, enabled = !state.isLoading && !state.isSaving) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Tải lại từ đĩa")
+                        Icon(Icons.Default.Refresh, contentDescription = bi("Tải lại từ đĩa", "Reload from disk", lang))
                     }
                     if (state.lastRollbackPath != null) {
                         IconButton(onClick = viewModel::rollbackLastSave, enabled = !state.isSaving) {
-                            Icon(Icons.Default.History, contentDescription = "Rollback bản gốc")
+                            Icon(Icons.Default.History, contentDescription = bi("Khôi phục bản gốc", "Rollback original", lang))
                         }
                     }
                     IconButton(onClick = viewModel::requestSave, enabled = !state.isSaving && !state.isLoading) {
                         Icon(
                             imageVector = Icons.Default.Save,
-                            contentDescription = "Lưu (Ctrl+S)",
+                            contentDescription = bi("Lưu (Ctrl+S)", "Save (Ctrl+S)", lang),
                             tint = if (state.isDirty) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -225,7 +240,7 @@ fun DualEditorScreen(
                         IconButton(onClick = viewModel::dismissErrorMessage) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "Đóng lỗi",
+                                contentDescription = bi("Đóng lỗi", "Dismiss error", lang),
                                 tint = MaterialTheme.colorScheme.onErrorContainer
                             )
                         }
@@ -248,7 +263,7 @@ fun DualEditorScreen(
                         IconButton(onClick = viewModel::dismissStatusMessage) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "Đóng thông báo",
+                                contentDescription = bi("Đóng thông báo", "Dismiss notice", lang),
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
@@ -271,21 +286,33 @@ fun DualEditorScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             if (conflict.hasMovedBackupToRestore) {
                                 Text(
-                                    text = "Tìm thấy ${conflict.movedBackupCount} tệp .data.new đã sao lưu trước đó. dmedit nay đã giải mã native .data.new (AES-256) và tự đồng bộ game.data ↔ playerprefs.xml khi bấm Lưu!",
+                                    text = bi(
+                                        "Tìm thấy ${conflict.movedBackupCount} tệp .data.new đã sao lưu trước đó. npdmVNEditor hỗ trợ giải mã native .data.new (AES-256) và tự đồng bộ game.data ↔ playerprefs.xml khi bấm Lưu!",
+                                        "Found ${conflict.movedBackupCount} backed-up .data.new file(s). npdmVNEditor natively handles .data.new (AES-256) and auto-syncs game.data ↔ playerprefs.xml on Save!",
+                                        lang
+                                    ),
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
                             if (conflict.hasRijConflict) {
                                 Text(
-                                    text = "Bạn đang mở bản cũ (${state.fileName}) trong khi có bản .data.new mới hơn — hãy mở trực tiếp tệp .data.new để chỉnh (dmedit hỗ trợ AES-256 native) hoặc bấm 'Tắt .data.new'.",
+                                    text = bi(
+                                        "Bạn đang mở bản cũ (${state.fileName}) trong khi có bản .data.new mới hơn — hãy mở trực tiếp tệp .data.new để chỉnh (hỗ trợ AES-256 native) hoặc bấm 'Tắt .data.new'.",
+                                        "You are editing legacy file (${state.fileName}) while a newer .data.new exists — open the .data.new file directly (native AES-256) or tap 'Disable .data.new'.",
+                                        lang
+                                    ),
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
                             if (conflict.siblingGameDataFiles.isNotEmpty()) {
                                 Text(
-                                    text = "Lưu ý: thư mục save còn có tệp theo tài khoản (${conflict.siblingGameDataFiles.joinToString(", ")}).",
+                                    text = bi(
+                                        "Lưu ý: thư mục save còn có tệp theo tài khoản (${conflict.siblingGameDataFiles.joinToString(", ")}).",
+                                        "Note: save folder also contains account-specific file(s): ${conflict.siblingGameDataFiles.joinToString(", ")}.",
+                                        lang
+                                    ),
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -296,14 +323,14 @@ fun DualEditorScreen(
                                 onClick = viewModel::restoreMovedNewFormat,
                                 enabled = !state.isRepairingFormat && !state.isSaving
                             ) {
-                                Text("Khôi phục .data.new")
+                                Text(bi("Khôi phục .data.new", "Restore .data.new", lang))
                             }
                         } else if (conflict.hasRijConflict) {
                             Button(
                                 onClick = viewModel::switchToClassicSaveFormat,
                                 enabled = !state.isRepairingFormat && !state.isSaving
                             ) {
-                                Text("Tắt .data.new")
+                                Text(bi("Tắt .data.new", "Disable .data.new", lang))
                             }
                         }
                     }
@@ -313,6 +340,7 @@ fun DualEditorScreen(
             if (state.showFindReplace && state.displayMode != EditorDisplayMode.VISUAL) {
                 FindReplaceBar(
                     editor = soraRef,
+                    lang = lang,
                     onClose = viewModel::toggleFindReplace
                 )
             }
@@ -378,10 +406,24 @@ fun DualEditorScreen(
         val hiddenCount = (state.pendingDiffs.size - visibleDiffs.size).coerceAtLeast(0)
         AlertDialog(
             onDismissRequest = viewModel::dismissDiffDialog,
-            title = { Text("Kiểm tra thay đổi trước khi lưu (${state.pendingDiffs.size})") },
+            title = {
+                Text(
+                    bi(
+                        "Kiểm tra thay đổi trước khi lưu (${state.pendingDiffs.size})",
+                        "Review Changes Before Saving (${state.pendingDiffs.size})",
+                        lang
+                    )
+                )
+            },
             text = {
                 if (state.pendingDiffs.isEmpty()) {
-                    Text("Không có thay đổi nào so với bản gốc. Bạn vẫn muốn ghi lại tệp?")
+                    Text(
+                        bi(
+                            "Không có thay đổi nào so với bản gốc. Bạn vẫn muốn ghi lại tệp?",
+                            "No changes compared to original file. Write anyway?",
+                            lang
+                        )
+                    )
                 } else {
                     LazyColumn(modifier = Modifier.height(260.dp)) {
                         items(visibleDiffs) { diff ->
@@ -408,7 +450,11 @@ fun DualEditorScreen(
                         if (hiddenCount > 0) {
                             item {
                                 Text(
-                                    text = "... và còn $hiddenCount thay đổi khác.",
+                                    text = bi(
+                                        "... và còn $hiddenCount thay đổi khác.",
+                                        "... and $hiddenCount more changes.",
+                                        lang
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(vertical = 8.dp)
@@ -419,10 +465,48 @@ fun DualEditorScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = viewModel::commitSave) { Text("Mã hóa & Lưu") }
+                Button(onClick = viewModel::commitSave) { Text(bi("Mã hóa & Lưu", "Encrypt & Save", lang)) }
             },
             dismissButton = {
-                TextButton(onClick = viewModel::dismissDiffDialog) { Text("Hủy") }
+                TextButton(onClick = viewModel::dismissDiffDialog) { Text(bi("Hủy", "Cancel", lang)) }
+            }
+        )
+    }
+
+    if (showUnsavedExitDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnsavedExitDialog = false },
+            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary) },
+            title = { Text(bi("Thay đổi chưa được lưu", "Unsaved Changes", lang)) },
+            text = {
+                Text(
+                    bi(
+                        "Tệp '${state.fileName}' đang có chỉnh sửa chưa lưu. Bạn muốn lưu trước khi thoát hay bỏ thay đổi?",
+                        "'${state.fileName}' has unsaved changes. Save before closing or discard them?",
+                        lang
+                    )
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showUnsavedExitDialog = false
+                    viewModel.requestSave()
+                }) {
+                    Text(bi("Lưu ngay", "Save", lang))
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { showUnsavedExitDialog = false }) {
+                        Text(bi("Ở lại", "Stay", lang))
+                    }
+                    TextButton(onClick = {
+                        showUnsavedExitDialog = false
+                        onNavigateBack()
+                    }) {
+                        Text(bi("Bỏ thay đổi", "Discard", lang), color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         )
     }
@@ -472,6 +556,7 @@ private fun SoraCodeEditorPane(
 @Composable
 private fun FindReplaceBar(
     editor: CodeEditor?,
+    lang: AppLanguage,
     onClose: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -504,35 +589,35 @@ private fun FindReplaceBar(
                         }
                     },
                     singleLine = true,
-                    placeholder = { Text("Tìm...") },
+                    placeholder = { Text(bi("Tìm...", "Find...", lang)) },
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = replaceText,
                     onValueChange = { replaceText = it },
                     singleLine = true,
-                    placeholder = { Text("Thay bằng...") },
+                    placeholder = { Text(bi("Thay bằng...", "Replace with...", lang)) },
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = { runCatching { editor?.searcher?.gotoPrevious() } }) {
-                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Trước")
+                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = bi("Trước", "Previous", lang))
                 }
                 IconButton(onClick = { runCatching { editor?.searcher?.gotoNext() } }) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Tiếp")
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = bi("Tiếp", "Next", lang))
                 }
                 TextButton(onClick = {
                     runCatching { editor?.searcher?.replaceAll(replaceText) }
-                }) { Text("Thay tất cả") }
+                }) { Text(bi("Thay tất cả", "Replace All", lang)) }
                 IconButton(onClick = {
                     editor?.searcher?.stopSearch()
                     onClose()
                 }) {
-                    Icon(Icons.Default.Close, contentDescription = "Đóng")
+                    Icon(Icons.Default.Close, contentDescription = bi("Đóng", "Close", lang))
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = matchCase, onCheckedChange = { matchCase = it })
-                Text("Phân biệt hoa thường", style = MaterialTheme.typography.bodySmall)
+                Text(bi("Phân biệt hoa thường", "Match case", lang), style = MaterialTheme.typography.bodySmall)
                 Spacer(modifier = Modifier.width(12.dp))
                 Checkbox(checked = useRegex, onCheckedChange = { useRegex = it })
                 Text("Regex", style = MaterialTheme.typography.bodySmall)

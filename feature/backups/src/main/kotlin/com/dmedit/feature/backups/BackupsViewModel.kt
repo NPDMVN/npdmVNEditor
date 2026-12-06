@@ -12,6 +12,8 @@ import com.dmedit.core.shell.AndroidRootBackend
 import com.dmedit.core.shell.AppStoragePaths
 import com.dmedit.core.shell.ProfileRepository
 import com.dmedit.core.shell.SettingsRepository
+import com.dmedit.core.shell.SoulKnightFormatSyncer
+import com.dmedit.core.shell.bi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +52,8 @@ class BackupsViewModel @Inject constructor(
     private val rootBackend: AndroidRootBackend,
     private val profileRepository: ProfileRepository,
     private val settingsRepository: SettingsRepository,
-    private val storagePaths: AppStoragePaths
+    private val storagePaths: AppStoragePaths,
+    private val formatSyncer: SoulKnightFormatSyncer
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BackupsUiState())
@@ -67,7 +70,9 @@ class BackupsViewModel @Inject constructor(
             val profiles = profileRepository.profiles.value.ifEmpty { profileRepository.loadAllProfiles() }
             val bundle = profiles.firstOrNull { it.profile.id == settings.activeProfileId } ?: profiles.firstOrNull()
             val rootInfo = rootProber.probe()
+            val installed = if (rootInfo.hasRoot) rootBackend.listInstalledPackages() else emptyList()
             val pkg = settings.activePackageOverride?.ifBlank { null }
+                ?: bundle?.profile?.packages?.firstOrNull { it in installed }
                 ?: bundle?.profile?.packages?.firstOrNull().orEmpty()
 
             val dir = storagePaths.getBackupsDir()
@@ -85,8 +90,8 @@ class BackupsViewModel @Inject constructor(
                 gameFiles = rootBackend.listDirectory(filesDir, bundle.profile)
                     .getOrDefault(emptyList())
                     .filter { !it.stat.isDirectory }
-                val prefsPath = rootBackend.resolveSharedPrefsPath(rootInfo.activeUserId, pkg, bundle.profile)
-                prefsExists = rootBackend.exists(prefsPath)
+                val prefsPath = formatSyncer.resolveActualPrefsPath(rootInfo.activeUserId, pkg, bundle.profile)
+                prefsExists = prefsPath != null && rootBackend.exists(prefsPath)
             }
 
             _uiState.update {
@@ -134,7 +139,11 @@ class BackupsViewModel @Inject constructor(
                 var prefsName: String? = null
                 var stagedPrefsFile: File? = null
                 if (includeSharedPrefs && s.hasSharedPrefs) {
-                    val prefsPath = rootBackend.resolveSharedPrefsPath(
+                    val prefsPath = formatSyncer.resolveActualPrefsPath(
+                        rootInfo.activeUserId,
+                        s.activePackageName,
+                        bundle.profile
+                    ) ?: rootBackend.resolveSharedPrefsPath(
                         rootInfo.activeUserId,
                         s.activePackageName,
                         bundle.profile
@@ -149,8 +158,11 @@ class BackupsViewModel @Inject constructor(
                 check(stagedMap.isNotEmpty() || stagedPrefsFile != null) { "Hãy chọn ít nhất 1 tệp để sao lưu" }
 
                 val ts = SimpleDateFormat("yyyy_MM_dd_HH_mm_ss", Locale.US).format(Date())
-                val cleanBase = customName.trim().ifBlank { "${bundle.profile.id}_$ts" }
-                    .removeSuffix(RustCoreEngine.SKDB_EXTENSION)
+                val defaultBase = "${bundle.profile.id}_$ts"
+                val cleanBase = AppStoragePaths.sanitizeFileBaseName(
+                    rawName = customName.trim().removeSuffix(RustCoreEngine.SKDB_EXTENSION),
+                    fallback = defaultBase
+                )
                 val targetFile = File(storagePaths.getBackupsDir(), "$cleanBase${RustCoreEngine.SKDB_EXTENSION}")
 
                 withContext(Dispatchers.IO) {
@@ -161,11 +173,19 @@ class BackupsViewModel @Inject constructor(
                         stagedGameFiles = stagedMap,
                         sharedPrefsFileName = prefsName,
                         stagedSharedPrefsFile = stagedPrefsFile,
-                        sanitizeAccountData = sanitizeAccount
+                        sanitizeAccountData = sanitizeAccount,
+                        appVersion = resolveAppVersionName()
                     )
                 }
 
-                _uiState.update { it.copy(statusMessage = "Đã tạo backup .skdb v2 (Rust Core): ${targetFile.name}") }
+                _uiState.update {
+                    it.copy(
+                        statusMessage = bi(
+                            "Đã tạo backup .skdb v2 (Rust Core): ${targetFile.name}",
+                            "Created .skdb v2 backup (Rust Core): ${targetFile.name}"
+                        )
+                    )
+                }
                 refresh()
             } catch (e: Exception) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = "Tạo backup thất bại: ${e.message}") }
@@ -186,8 +206,10 @@ class BackupsViewModel @Inject constructor(
                 check(selectedArchivePaths.isNotEmpty()) { "Hãy chọn ít nhất 1 tệp để khôi phục" }
 
                 val targetProfileId = archive.manifest?.gameProfileId ?: s.activeProfileId
-                val bundle = profileRepository.profiles.value.firstOrNull { it.profile.id == targetProfileId }
-                    ?: profileRepository.profiles.value.first()
+                val allProfiles = profileRepository.profiles.value.ifEmpty { profileRepository.loadAllProfiles() }
+                val bundle = allProfiles.firstOrNull { it.profile.id == targetProfileId }
+                    ?: allProfiles.firstOrNull()
+                    ?: error("Không tải được Game Profile để khôi phục")
                 val targetPkg = archive.manifest?.packageName?.ifBlank { null } ?: s.activePackageName
                 check(targetPkg.isNotBlank()) { "Không xác định được gói game đích" }
 
@@ -248,23 +270,45 @@ class BackupsViewModel @Inject constructor(
     fun importBackupUri(uri: Uri) {
         viewModelScope.launch {
             runCatching {
+                val tempFile = File(context.cacheDir, "import_check_${System.nanoTime()}${RustCoreEngine.SKDB_EXTENSION}")
                 val name = "imported_${System.currentTimeMillis()}${RustCoreEngine.SKDB_EXTENSION}"
                 val dest = File(storagePaths.getBackupsDir(), name)
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        dest.outputStream().use { output -> input.copyTo(output) }
-                    } ?: error("Không đọc được tệp đã chọn")
-                    rustCore.inspectBackup(dest)
+                    try {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            tempFile.outputStream().use { output -> input.copyTo(output) }
+                        } ?: error("Không đọc được tệp đã chọn")
+                        val info = rustCore.inspectBackup(tempFile)
+                        require(info.entryNames.isNotEmpty()) { "Tệp backup .skdb trống, không chứa tệp save nào" }
+                        tempFile.copyTo(dest, overwrite = true)
+                    } finally {
+                        tempFile.delete()
+                    }
                 }
                 dest.name
             }.onSuccess { importedName ->
-                _uiState.update { it.copy(statusMessage = "Đã nhập backup: $importedName") }
+                _uiState.update {
+                    it.copy(
+                        statusMessage = bi("Đã nhập backup: $importedName", "Imported backup: $importedName")
+                    )
+                }
                 refresh()
             }.onFailure { e ->
-                _uiState.update { it.copy(errorMessage = "Tệp backup không hợp lệ: ${e.message}") }
+                _uiState.update {
+                    it.copy(
+                        errorMessage = bi(
+                            "Tệp backup không hợp lệ: ${e.message}",
+                            "Invalid backup archive: ${e.message}"
+                        )
+                    )
+                }
             }
         }
     }
+
+    private fun resolveAppVersionName(): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.3.0"
 
     fun deleteBackup(archive: BackupArchiveInfo) {
         viewModelScope.launch {

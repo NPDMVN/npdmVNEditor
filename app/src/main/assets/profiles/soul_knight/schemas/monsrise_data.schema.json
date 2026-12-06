@@ -4,7 +4,7 @@
   "title": "Soul Knight — Đấu Trường Quái Vật (monsrise_data)",
   "description": "Mở khóa toàn bộ 25 Quái vật cấp 5 và 35 Ấn ký cấp 8 trong Đấu trường Quái vật.",
   "catalogRef": "catalogs/items_vi_en.json",
-  "presetRef": "presets/full_resources_80800.json",
+  "presetRef": "presets/full_resources_80810.json",
   "sections": [
     {
       "id": "monsters",
