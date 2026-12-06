@@ -120,7 +120,7 @@ fun SettingsScreen(
                 }
                 val info = state.rootInfo
                 Text(
-                    bi("Phiên bản ứng dụng: npdmVNEditor v1.3.0 (Soul Knight 8.8.1)", "App Version: npdmVNEditor v1.3.0 (Soul Knight 8.8.1)", lang),
+                    bi("Phiên bản ứng dụng: npdmVNEditor v1.3.1 (Soul Knight 8.8.1)", "App Version: npdmVNEditor v1.3.1 (Soul Knight 8.8.1)", lang),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )

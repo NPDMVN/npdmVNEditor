@@ -825,22 +825,17 @@ class SoulKnightFormatSyncer @Inject constructor(
         val bytes = rootBackend.readBytes(prefsPath).getOrNull()
             ?: return@withContext PrefsAccountSummary(prefsPath, null, emptyList(), false)
         val nodes = runCatching { parsePrefsNodes(bytes) }.getOrDefault(linkedMapOf())
-        val observed = linkedSetOf<String>()
-        nodes.keys.forEach { key ->
-            val m = roleKeyRegex.matchEntire(key) ?: skinKeyRegex.matchEntire(key)
-            if (m != null) {
-                observed += m.groupValues[1].trimEnd('_')
-            }
-        }
-        val activeHint = detectActiveAccountHint(nodes)
+        val thinkingLoginId = readThinkingDataLoginId(rootInfo.activeUserId, packageName, profile)
+        val activeHint = detectActiveAccountHint(nodes, thinkingLoginId)
+        val observed = collectObservedUids(nodes, activeHint, thinkingLoginId)
         val enabledUids = linkedSetOf<String>()
         val disabledUids = linkedSetOf<String>()
         var globalRijEnabled = false
         nodes.forEach { (k, el) ->
             if (k.startsWith("OpenRijTest") || k.startsWith("OpenNewtonJsonTest")) {
                 val isOne = nodeValue(el) == "1"
-                val suffix = k.substringAfter('_', "")
-                if (suffix.isNotBlank()) {
+                val suffix = normalizeUidValue(k.substringAfter('_', ""))
+                if (suffix != null) {
                     if (isOne) enabledUids += suffix else disabledUids += suffix
                 }
                 if (isOne) globalRijEnabled = true
@@ -849,11 +844,28 @@ class SoulKnightFormatSyncer @Inject constructor(
         PrefsAccountSummary(
             prefsPath = prefsPath,
             activeUidHint = activeHint,
-            observedUids = observed.toList(),
+            observedUids = observed,
             isModernRijEnabled = globalRijEnabled,
             modernRijEnabledUids = enabledUids,
             modernRijDisabledUids = disabledUids - enabledUids
         )
+    }
+
+    private suspend fun readThinkingDataLoginId(
+        userId: Int,
+        packageName: String,
+        profile: GameProfile
+    ): String? {
+        val prefsDir = "${rootBackend.resolveGameDataRoot(userId, packageName)}/shared_prefs"
+        val entries = rootBackend.listDirectory(prefsDir, profile).getOrDefault(emptyList())
+        val taFile = entries.firstOrNull {
+            !it.stat.isDirectory &&
+                it.name.startsWith("com.thinkingdata.analyse_", ignoreCase = true) &&
+                it.name.endsWith(".xml", ignoreCase = true)
+        } ?: return null
+        val bytes = rootBackend.readBytes(taFile.fullPath).getOrNull() ?: return null
+        val taNodes = runCatching { parsePrefsNodes(bytes) }.getOrNull() ?: return null
+        return taNodes["loginID"]?.let { normalizeUidValue(nodeValue(it)) }
     }
 
     suspend fun resolveActualPrefsPath(
@@ -918,44 +930,6 @@ class SoulKnightFormatSyncer @Inject constructor(
         return listOf("")
     }
 
-    private fun detectActiveAccountHint(nodes: Map<String, Element>): String? {
-        nodes["last_account_id"]?.let { el ->
-            val v = nodeValue(el).trim()
-            if (v.isNotEmpty() && v != "0") return v
-        }
-        nodes["last_chilly_uid"]?.let { el ->
-            val v = nodeValue(el).trim()
-            if (v.isNotEmpty() && v != "0") return v
-        }
-        nodes["cloudSaveId"]?.let { el ->
-            val v = nodeValue(el).trim()
-            val m = Regex("^(?:TapTap|GPV2|GP|Apple|Chilly)_([A-Za-z0-9]+)$").matchEntire(v)
-            if (m != null) return m.groupValues[1]
-        }
-        nodes.entries.firstOrNull { it.key.contains("SdkUserCache") }?.value?.let { el ->
-            runCatching {
-                val raw = URLDecoder.decode(nodeValue(el).trim(), "UTF-8")
-                if (raw.startsWith("{")) {
-                    val obj = json.parseToJsonElement(raw) as? JsonObject
-                    val id = (obj?.get("Id") as? JsonPrimitive)?.content?.trim()
-                    if (!id.isNullOrEmpty() && id != "0") return id
-                }
-            }
-        }
-        nodes.entries.firstOrNull { it.key.contains("SdkStateCache") }?.value?.let { el ->
-            runCatching {
-                val raw = URLDecoder.decode(nodeValue(el).trim(), "UTF-8")
-                if (raw.startsWith("{")) {
-                    val obj = json.parseToJsonElement(raw) as? JsonObject
-                    val userObj = obj?.get("User") as? JsonObject
-                    val id = (userObj?.get("Id") as? JsonPrimitive)?.content?.trim()
-                    if (!id.isNullOrEmpty() && id != "0") return id
-                }
-            }
-        }
-        return null
-    }
-
     private fun findLatestMovedBackupDir(): File? {
         val backupsDir = storagePaths.getBackupsDir()
         return backupsDir.listFiles { f -> f.isDirectory && f.name.startsWith("rij_moved_") }
@@ -968,6 +942,194 @@ class SoulKnightFormatSyncer @Inject constructor(
     }
 
     companion object {
+        private val companionJson = Json { ignoreUnknownKeys = true }
+        private val providerPrefixRegex = Regex(
+            "^(?:GPV2|GP|TapTap|Apple|ChillyRoom|Chilly|Google|Facebook|FB|Huawei|Bilibili|Steam|KTPlay|Guest|Oppo|Vivo|Xiaomi)_(.+)$",
+            RegexOption.IGNORE_CASE
+        )
+        private val uidPrefixedKeyRegex = Regex(
+            "^([A-Za-z0-9-]+)_(?:c\\d+_(?:unlock|level|skin\\d+)|gems|last_gems|cloudSaveId|last_play_time|last_play_version|first_active)$"
+        )
+        private val uidFlagSuffixRegex = Regex(
+            "^(?:OpenRijTest|OpenNewtonJsonTest|HasMovedData)_([A-Za-z0-9-]+)$"
+        )
+
+        internal fun normalizeUidValue(raw: String?): String? {
+            var v = raw?.trim().orEmpty().trimEnd('_')
+            if (v.isEmpty() || v == "0" || v.equals("null", ignoreCase = true) || v.equals("LOCAL", ignoreCase = true)) {
+                return null
+            }
+            providerPrefixRegex.matchEntire(v)?.groupValues?.getOrNull(1)?.let { stripped ->
+                v = stripped.trim().trimEnd('_')
+            }
+            if (v.isEmpty() || v == "0" || v.equals("null", ignoreCase = true) || v.equals("LOCAL", ignoreCase = true)) {
+                return null
+            }
+            if (v.any { it.isWhitespace() || it == '/' || it == '\\' }) return null
+            return v
+        }
+
+        private fun safeUrlDecode(raw: String): String =
+            if ('%' in raw) runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw) else raw
+
+        private fun extractUidFromSdkJson(rawValue: String): String? {
+            val decoded = safeUrlDecode(rawValue.trim())
+            if (!decoded.startsWith("{")) return null
+            val obj = runCatching { companionJson.parseToJsonElement(decoded) as? JsonObject }.getOrNull() ?: return null
+            val direct = listOf("Id", "id", "Uid", "uid", "AccountId", "accountId")
+                .firstNotNullOfOrNull { k -> (obj[k] as? JsonPrimitive)?.content?.let { normalizeUidValue(it) } }
+            if (direct != null) return direct
+            val userObj = (obj["User"] as? JsonObject) ?: (obj["user"] as? JsonObject)
+            return userObj?.let { u ->
+                listOf("Id", "id", "Uid", "uid")
+                    .firstNotNullOfOrNull { k -> (u[k] as? JsonPrimitive)?.content?.let { normalizeUidValue(it) } }
+            }
+        }
+
+        private fun hasClearedSdkSession(nodes: Map<String, Element>): Boolean {
+            val sessionEntries = nodes.entries.filter { it.key.contains("SdkSessionCache", ignoreCase = true) }
+            if (sessionEntries.isEmpty()) return false
+            // If every SdkSessionCache entry exists but has empty/null Token, user signed out of ChillyRoom SDK.
+            return sessionEntries.all { (_, el) ->
+                val dec = safeUrlDecode(nodeValue(el).trim())
+                if (dec.isEmpty() || dec == "{}" || dec.equals("null", ignoreCase = true)) {
+                    true
+                } else {
+                    val obj = runCatching { companionJson.parseToJsonElement(dec) as? JsonObject }.getOrNull()
+                    val token = (obj?.get("Token") as? JsonPrimitive)?.content?.trim()
+                    token.isNullOrEmpty() || token.equals("null", ignoreCase = true)
+                }
+            }
+        }
+
+        /**
+         * Determines the currently logged-in Soul Knight account UID from `playerprefs.xml` (and optional
+         * ThinkingData `loginID`), prioritizing live SDK session caches before legacy `last_*` keys.
+         */
+        internal fun detectActiveAccountHint(
+            nodes: Map<String, Element>,
+            thinkingDataLoginId: String? = null
+        ): String? {
+            // 1. Live ChillyRoom SDK user/state caches (V2 prioritized over legacy V1; iterate ALL entries)
+            if (!hasClearedSdkSession(nodes)) {
+                val sdkV2Entries = nodes.entries
+                    .filter { it.key.contains("SdkUserCacheV2", ignoreCase = true) }
+                    .sortedByDescending { it.key }
+                for ((_, el) in sdkV2Entries) {
+                    extractUidFromSdkJson(nodeValue(el))?.let { return it }
+                }
+
+                val sdkV1Entries = nodes.entries
+                    .filter {
+                        it.key.contains("SdkUserCache", ignoreCase = true) &&
+                            !it.key.contains("SdkUserCacheV2", ignoreCase = true)
+                    }
+                    .sortedByDescending { it.key }
+                for ((_, el) in sdkV1Entries) {
+                    extractUidFromSdkJson(nodeValue(el))?.let { return it }
+                }
+
+                val stateEntries = nodes.entries
+                    .filter { it.key.contains("SdkStateCache", ignoreCase = true) }
+                    .sortedByDescending { it.key }
+                for ((_, el) in stateEntries) {
+                    extractUidFromSdkJson(nodeValue(el))?.let { return it }
+                }
+            }
+
+            // 2. Active cloudSaveId (e.g. GPV2_237148110, GP_a269e9edd6f057cd, TapTap_..., raw UID)
+            nodes["cloudSaveId"]?.let { el ->
+                normalizeUidValue(safeUrlDecode(nodeValue(el)))?.let { return it }
+            }
+
+            // 3. last_account_id (normalized to strip any provider prefix)
+            nodes["last_account_id"]?.let { el ->
+                normalizeUidValue(safeUrlDecode(nodeValue(el)))?.let { return it }
+            }
+
+            // 4. ThinkingData live loginID (updated on account sign-in)
+            normalizeUidValue(thinkingDataLoginId)?.let { return it }
+
+            // 5. last_chilly_uid (fallback for ChillyRoom accounts)
+            nodes["last_chilly_uid"]?.let { el ->
+                normalizeUidValue(safeUrlDecode(nodeValue(el)))?.let { return it }
+            }
+
+            // 6. UsedAccountsHistory (last entry in `_list`)
+            nodes["UsedAccountsHistory"]?.let { el ->
+                val raw = safeUrlDecode(nodeValue(el).trim())
+                runCatching {
+                    val obj = companionJson.parseToJsonElement(raw) as? JsonObject
+                    val arr = obj?.get("_list") as? JsonArray
+                    arr?.asReversed()?.firstNotNullOfOrNull { item ->
+                        (item as? JsonPrimitive)?.content?.let { normalizeUidValue(it) }
+                    }
+                }.getOrNull()?.let { return it }
+            }
+
+            return null
+        }
+
+        /**
+         * Collects all known authenticated account UIDs present anywhere in `playerprefs.xml`,
+         * including fresh accounts that have not written `c0_unlock` yet.
+         */
+        internal fun collectObservedUids(
+            nodes: Map<String, Element>,
+            activeHint: String? = detectActiveAccountHint(nodes),
+            thinkingDataLoginId: String? = null
+        ): List<String> {
+            val observed = linkedSetOf<String>()
+            normalizeUidValue(activeHint)?.let { observed += it }
+
+            nodes.keys.forEach { key ->
+                uidPrefixedKeyRegex.matchEntire(key)?.groupValues?.getOrNull(1)?.let { candidate ->
+                    normalizeUidValue(candidate)?.let { observed += it }
+                }
+                uidFlagSuffixRegex.matchEntire(key)?.groupValues?.getOrNull(1)?.let { candidate ->
+                    normalizeUidValue(candidate)?.let { observed += it }
+                }
+            }
+
+            // AccountSaveSettingsIds = {"234612704":"234612704", ...}
+            nodes["AccountSaveSettingsIds"]?.let { el ->
+                val raw = safeUrlDecode(nodeValue(el).trim())
+                runCatching {
+                    val obj = companionJson.parseToJsonElement(raw) as? JsonObject
+                    obj?.forEach { (k, v) ->
+                        normalizeUidValue(k)?.let { observed += it }
+                        (v as? JsonPrimitive)?.content?.let { normalizeUidValue(it) }?.let { observed += it }
+                    }
+                }
+            }
+
+            // UsedAccountsHistory = {"MaxCapacity":10,"_list":["UID1","UID2"]}
+            nodes["UsedAccountsHistory"]?.let { el ->
+                val raw = safeUrlDecode(nodeValue(el).trim())
+                runCatching {
+                    val obj = companionJson.parseToJsonElement(raw) as? JsonObject
+                    (obj?.get("_list") as? JsonArray)?.asReversed()?.forEach { item ->
+                        (item as? JsonPrimitive)?.content?.let { normalizeUidValue(it) }?.let { observed += it }
+                    }
+                }
+            }
+
+            // _movedLocalDataIds_ = GPV2_234612704,GPV2_237148110,
+            nodes["_movedLocalDataIds_"]?.let { el ->
+                safeUrlDecode(nodeValue(el)).split(',').forEach { token ->
+                    normalizeUidValue(token)?.let { observed += it }
+                }
+            }
+
+            // Also include any UIDs cached inside SDK / last_* / cloudSaveId / ThinkingData
+            nodes["cloudSaveId"]?.let { normalizeUidValue(safeUrlDecode(nodeValue(it))) }?.let { observed += it }
+            nodes["last_account_id"]?.let { normalizeUidValue(safeUrlDecode(nodeValue(it))) }?.let { observed += it }
+            nodes["last_chilly_uid"]?.let { normalizeUidValue(safeUrlDecode(nodeValue(it))) }?.let { observed += it }
+            normalizeUidValue(thinkingDataLoginId)?.let { observed += it }
+
+            return observed.toList()
+        }
+
         internal fun parsePrefsNodes(bytes: ByteArray): LinkedHashMap<String, Element> {
             val factory = DocumentBuilderFactory.newInstance().apply {
                 isNamespaceAware = false

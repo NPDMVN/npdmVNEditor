@@ -215,4 +215,137 @@ class SoulKnightCoreSafetyTest {
         assertTrue(risky.evaluateCloudSafety(AppLanguage.VI).hasHighRisk)
         assertTrue(risky.evaluateCloudSafety(AppLanguage.EN).hasHighRisk)
     }
+
+    @Test
+    fun detectActiveAccountHintPrioritizesLiveSdkV2OverStaleLastAccountId() {
+        val xml = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="last_account_id">234612704</string>
+    <string name="last_chilly_uid">234612704</string>
+    <string name="cloudSaveId">GPV2_234612704</string>
+    <string name="SdkUserCache">{}</string>
+    <string name="SdkUserCacheV2%231">%7B%22Id%22%3A237148110%2C%22Email%22%3A%22new%40example.com%22%7D</string>
+    <string name="SdkSessionCacheV2%231">%7B%22Token%22%3A%22live_token_abc%22%7D</string>
+</map>
+"""
+        val nodes = SoulKnightFormatSyncer.parsePrefsNodes(xml.toByteArray(Charsets.UTF_8))
+        assertEquals("237148110", SoulKnightFormatSyncer.detectActiveAccountHint(nodes))
+    }
+
+    @Test
+    fun detectActiveAccountHintFallsBackToCloudSaveIdWhenSdkSessionCleared() {
+        val xml = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="last_chilly_uid">234612704</string>
+    <string name="SdkUserCacheV2%231">%7B%22Id%22%3A234612704%7D</string>
+    <string name="SdkSessionCacheV2%231">%7B%22Token%22%3A%22%22%7D</string>
+    <string name="cloudSaveId">GP_a269e9edd6f057cd</string>
+</map>
+"""
+        val nodes = SoulKnightFormatSyncer.parsePrefsNodes(xml.toByteArray(Charsets.UTF_8))
+        assertEquals("a269e9edd6f057cd", SoulKnightFormatSyncer.detectActiveAccountHint(nodes))
+    }
+
+    @Test
+    fun detectActiveAccountHintNormalizesPrefixedIdsAndThinkingDataFallback() {
+        assertEquals("237148110", SoulKnightFormatSyncer.normalizeUidValue("GPV2_237148110"))
+        assertEquals("a269e9edd6f057cd", SoulKnightFormatSyncer.normalizeUidValue("GP_a269e9edd6f057cd"))
+        assertEquals("998877", SoulKnightFormatSyncer.normalizeUidValue("TapTap_998877"))
+        assertEquals(null, SoulKnightFormatSyncer.normalizeUidValue("LOCAL"))
+        assertEquals(null, SoulKnightFormatSyncer.normalizeUidValue("0"))
+
+        val xmlPrefixedLast = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="last_account_id">GPV2_555666777</string>
+</map>
+"""
+        val nodesPrefixed = SoulKnightFormatSyncer.parsePrefsNodes(xmlPrefixedLast.toByteArray(Charsets.UTF_8))
+        assertEquals("555666777", SoulKnightFormatSyncer.detectActiveAccountHint(nodesPrefixed))
+
+        val emptyXml = "<map></map>"
+        val emptyNodes = SoulKnightFormatSyncer.parsePrefsNodes(emptyXml.toByteArray(Charsets.UTF_8))
+        assertEquals("888999000", SoulKnightFormatSyncer.detectActiveAccountHint(emptyNodes, thinkingDataLoginId = "888999000"))
+    }
+
+    @Test
+    fun collectObservedUidsDiscoversFreshAccountsWithoutHeroUnlockKeys() {
+        val xml = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <int name="234612704_gems" value="500000" />
+    <int name="OpenRijTest_237148110" value="1" />
+    <string name="AccountSaveSettingsIds">%7B%2211223344%22%3A%2211223344%22%7D</string>
+    <string name="UsedAccountsHistory">%7B%22MaxCapacity%22%3A10%2C%22_list%22%3A%5B%22234612704%22%2C%2299001122%22%5D%7D</string>
+    <string name="_movedLocalDataIds_">GPV2_234612704,GP_a269e9edd6f057cd,</string>
+    <int name="LOCALhas_item_data" value="1" />
+</map>
+"""
+        val nodes = SoulKnightFormatSyncer.parsePrefsNodes(xml.toByteArray(Charsets.UTF_8))
+        val uids = SoulKnightFormatSyncer.collectObservedUids(nodes, activeHint = "237148110")
+        assertTrue("237148110" in uids)
+        assertTrue("234612704" in uids)
+        assertTrue("11223344" in uids)
+        assertTrue("99001122" in uids)
+        assertTrue("a269e9edd6f057cd" in uids)
+        assertFalse(uids.any { it.equals("LOCAL", ignoreCase = true) || it.isBlank() })
+    }
+
+    @Test
+    fun resolveUidSelectionFollowsActiveAccountAndMtimeAndMatchesFlexibleUidFormats() {
+        // 1. Flexible shard matching
+        assertEquals("237148110", SoulKnightQuickPatchEngine.matchUidShardFile("item_data_237148110_.data")?.second)
+        assertEquals("a269e9edd6f057cd", SoulKnightQuickPatchEngine.matchUidShardFile("item_data_a269e9edd6f057cd_.data.new")?.second)
+        assertEquals("9e30ab3a-411b-5b23-e9de-1bc483789f6f", SoulKnightQuickPatchEngine.matchUidShardFile("statistic_9e30ab3a-411b-5b23-e9de-1bc483789f6f_.data")?.second)
+        assertEquals(null, SoulKnightQuickPatchEngine.matchUidShardFile("mall_reload_data_LOCAL.data"))
+        assertEquals(null, SoulKnightQuickPatchEngine.matchUidShardFile("item_data.data"))
+        assertEquals(null, SoulKnightQuickPatchEngine.matchUidShardFile("escape_season_data_.data"))
+
+        val files = setOf(
+            "game.data",
+            "item_data_234612704_.data",
+            "item_data_237148110_.data",
+            "statistic_234612704_.data",
+            "statistic_237148110_.data"
+        )
+        val byMtime = listOf(
+            "game.data",
+            "item_data_237148110_.data",
+            "statistic_237148110_.data",
+            "item_data_234612704_.data",
+            "statistic_234612704_.data"
+        )
+
+        // 2. Auto-follow active account when preferredUid is null (Refresh / ON_RESUME)
+        val resActive = SoulKnightQuickPatchEngine.resolveUidSelection(
+            activeUidHint = "237148110",
+            observedUids = listOf("234612704", "237148110"),
+            fileNames = files,
+            filesByMtimeDesc = byMtime,
+            preferredUid = null
+        )
+        assertEquals("237148110", resActive.detectedActiveUid)
+        assertEquals("237148110", resActive.chosenUid)
+        assertEquals(listOf("237148110", "234612704"), resActive.availableUids)
+
+        // 3. Mtime tie-breaker when playerprefs activeUidHint is missing
+        val resMtime = SoulKnightQuickPatchEngine.resolveUidSelection(
+            activeUidHint = null,
+            observedUids = listOf("234612704"),
+            fileNames = files,
+            filesByMtimeDesc = byMtime,
+            preferredUid = null
+        )
+        assertEquals("237148110", resMtime.detectedActiveUid)
+        assertEquals("237148110", resMtime.chosenUid)
+
+        // 4. Explicit chip tap still allows switching manually to older UID
+        val resManual = SoulKnightQuickPatchEngine.resolveUidSelection(
+            activeUidHint = "237148110",
+            observedUids = listOf("234612704", "237148110"),
+            fileNames = files,
+            filesByMtimeDesc = byMtime,
+            preferredUid = "234612704"
+        )
+        assertEquals("237148110", resManual.detectedActiveUid)
+        assertEquals("234612704", resManual.chosenUid)
+    }
 }

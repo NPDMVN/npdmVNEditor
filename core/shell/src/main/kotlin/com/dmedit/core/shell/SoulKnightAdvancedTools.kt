@@ -68,7 +68,6 @@ class SoulKnightAdvancedTools @Inject constructor(
     private val quickEngine: SoulKnightQuickPatchEngine
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val uidShardRegex = Regex("^([a-z0-9_]+)_([0-9]+|[0-9a-f]{16})_(\\.data(?:\\.(?:new|rij))?)$", RegexOption.IGNORE_CASE)
 
     // =========================================================================
     // 1. SAVE HEALTH CHECK & 1-TAP STRUCTURAL REPAIR
@@ -726,10 +725,7 @@ class SoulKnightAdvancedTools @Inject constructor(
 
             for (entry in entries) {
                 if (entry.stat.isDirectory) continue
-                val m = uidShardRegex.matchEntire(entry.name) ?: continue
-                val base = m.groupValues[1]
-                val uid = m.groupValues[2]
-                val ext = m.groupValues[3]
+                val (base, uid, ext) = SoulKnightQuickPatchEngine.matchUidShardFile(entry.name) ?: continue
                 if (!uid.equals(sourceUid, ignoreCase = true)) continue
 
                 val targetName = "${base}_${targetUid}_$ext"
@@ -812,7 +808,7 @@ class SoulKnightAdvancedTools @Inject constructor(
 
                 // Auto-detect source UID inside the backup archive
                 val detectedSourceUid = extracted
-                    .mapNotNull { uidShardRegex.matchEntire(File(it.targetRelativePath).name)?.groupValues?.getOrNull(2) }
+                    .mapNotNull { SoulKnightQuickPatchEngine.matchUidShardFile(File(it.targetRelativePath).name)?.second }
                     .groupingBy { it }
                     .eachCount()
                     .maxByOrNull { it.value }
@@ -832,9 +828,9 @@ class SoulKnightAdvancedTools @Inject constructor(
                     val targetName: String? = when {
                         name.equals("game.data", ignoreCase = true) -> "game.data"
                         else -> {
-                            val m = uidShardRegex.matchEntire(name)
-                            if (m != null && (detectedSourceUid.isEmpty() || m.groupValues[2].equals(detectedSourceUid, ignoreCase = true))) {
-                                "${m.groupValues[1]}_${targetUid}_${m.groupValues[3]}"
+                            val matched = SoulKnightQuickPatchEngine.matchUidShardFile(name)
+                            if (matched != null && (detectedSourceUid.isEmpty() || matched.second.equals(detectedSourceUid, ignoreCase = true))) {
+                                "${matched.first}_${targetUid}_${matched.third}"
                             } else {
                                 null // Skip unrelated/default shadow files inside archive!
                             }

@@ -72,6 +72,7 @@ data class QuickModScanResult(
     val filesDir: String = "",
     val availableUids: List<String> = emptyList(),
     val selectedUid: String = "",
+    val detectedActiveUid: String = "",
     val preferModernFormat: Boolean = true,
     val targets: QuickModTargets = QuickModTargets(),
     val availableHeroes: List<HeroOption> = emptyList(),
@@ -378,7 +379,6 @@ class SoulKnightQuickPatchEngine @Inject constructor(
     private val storagePaths: AppStoragePaths
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val uidSuffixRegex = Regex("^[a-z0-9_]+_([0-9]+|[0-9a-f]{16})_\\.data(?:\\.(?:new|rij))?$", RegexOption.IGNORE_CASE)
     private val defaultShadowShardRegex = Regex(
         "^(?:(?:item_data|season_data|escape_season_data|escape_run_save|statistic|weapon_evolution_data|misc_data|monsrise_data|bp_data|task|pvp_data|setting|mall_reload_data)\\.data(?:\\.(?:new|rij))?|[a-z0-9_]+_LOCAL\\.data(?:\\.(?:new|rij))?)$",
         RegexOption.IGNORE_CASE
@@ -411,28 +411,19 @@ class SoulKnightQuickPatchEngine @Inject constructor(
         val filesDir = rootBackend.resolveGameFilesDir(rootInfo.activeUserId, pkg, profile)
         val entries = rootBackend.listDirectory(filesDir, profile).getOrDefault(emptyList())
         val fileNames = entries.filter { !it.stat.isDirectory }.map { it.name }.toSet()
+        val filesByMtimeDesc = rootBackend.listFileNamesByMtimeDesc(filesDir)
 
         val prefsSummary = formatSyncer.inspectPrefsAccounts(profile, pkg)
-
-        val uidSet = linkedSetOf<String>()
-        prefsSummary.activeUidHint?.takeIf { it.isNotBlank() }?.let { uidSet += it }
-        prefsSummary.observedUids.filter { it.isNotBlank() }.forEach { uidSet += it }
-        fileNames.forEach { name ->
-            uidSuffixRegex.matchEntire(name)?.groupValues?.getOrNull(1)?.let { uidSet += it }
-        }
-        // Strict guard: only offer Guest (no-UID) default files if NO logged-in account UID exists!
-        if (uidSet.isEmpty()) {
-            uidSet += ""
-        }
-
-        val availableUids = uidSet.toList()
-        val chosenUid = when {
-            preferredUid != null && preferredUid in availableUids -> preferredUid
-            !prefsSummary.activeUidHint.isNullOrBlank() && prefsSummary.activeUidHint in availableUids ->
-                prefsSummary.activeUidHint
-            availableUids.any { it.isNotBlank() } -> availableUids.first { it.isNotBlank() }
-            else -> ""
-        }
+        val uidResolution = resolveUidSelection(
+            activeUidHint = prefsSummary.activeUidHint,
+            observedUids = prefsSummary.observedUids,
+            fileNames = fileNames,
+            filesByMtimeDesc = filesByMtimeDesc,
+            preferredUid = preferredUid
+        )
+        val availableUids = uidResolution.availableUids
+        val detectedActiveUid = uidResolution.detectedActiveUid
+        val chosenUid = uidResolution.chosenUid
 
         val hasModernForUid = fileNames.any { name ->
             val lower = name.lowercase()
@@ -467,6 +458,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             filesDir = filesDir,
             availableUids = availableUids,
             selectedUid = chosenUid,
+            detectedActiveUid = detectedActiveUid,
             preferModernFormat = preferModern,
             targets = targets,
             availableHeroes = availableHeroes,
@@ -1565,7 +1557,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
 
     private fun resolveAppVersionName(): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.3.0"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.3.1"
 
     private fun computePresetCounts(presets: Map<String, JsonElement>): PresetCounts {
         fun objSize(key: String, fallback: Int): Int = (presets[key] as? JsonObject)?.size ?: fallback
@@ -1602,6 +1594,84 @@ class SoulKnightQuickPatchEngine @Inject constructor(
         const val MAX_ESCAPE_MONEY = 99_999_999L
         const val DEFAULT_ESCAPE_DEATHBOX_JSON =
             """{"hasDeathBox":false,"sceneName":"","x":0.0,"y":0.0,"z":0.0,"items":{"slotCount":0,"slots":[]}}"""
+
+        private val uidShardFileRegex = Regex(
+            "^([a-z0-9_]+)_([0-9]+|[0-9a-z][0-9a-z-]{5,63})_(\\.data(?:\\.(?:new|rij))?)$",
+            RegexOption.IGNORE_CASE
+        )
+
+        internal data class UidResolution(
+            val availableUids: List<String>,
+            val detectedActiveUid: String,
+            val chosenUid: String
+        )
+
+        internal fun matchUidShardFile(name: String): Triple<String, String, String>? {
+            val m = uidShardFileRegex.matchEntire(name) ?: return null
+            val base = m.groupValues[1]
+            val uid = m.groupValues[2]
+            val ext = m.groupValues[3]
+            if (uid.equals("LOCAL", ignoreCase = true)) return null
+            if (uid.none { it.isDigit() }) return null
+            return Triple(base, uid, ext)
+        }
+
+        internal fun resolveUidSelection(
+            activeUidHint: String?,
+            observedUids: List<String>,
+            fileNames: Set<String>,
+            filesByMtimeDesc: List<String>,
+            preferredUid: String?
+        ): UidResolution {
+            val uidByLower = linkedMapOf<String, String>()
+            fun addUid(raw: String?) {
+                val normalized = SoulKnightFormatSyncer.normalizeUidValue(raw) ?: return
+                uidByLower.putIfAbsent(normalized.lowercase(), normalized)
+            }
+
+            val normalizedHint = SoulKnightFormatSyncer.normalizeUidValue(activeUidHint)
+            addUid(normalizedHint)
+
+            var recentFileUid: String? = null
+            filesByMtimeDesc.forEach { name ->
+                matchUidShardFile(name)?.second?.let { uid ->
+                    addUid(uid)
+                    if (recentFileUid == null) recentFileUid = uidByLower[uid.lowercase()]
+                }
+            }
+
+            observedUids.forEach { addUid(it) }
+            fileNames.forEach { name ->
+                matchUidShardFile(name)?.second?.let { addUid(it) }
+            }
+
+            val availableUids = if (uidByLower.isEmpty()) listOf("") else uidByLower.values.toList()
+            val detectedActiveUid = normalizedHint?.let { uidByLower[it.lowercase()] ?: it }
+                ?: recentFileUid
+                ?: ""
+
+            val matchedPreferred = preferredUid?.let { pref ->
+                if (pref.isBlank()) {
+                    "".takeIf { "" in availableUids }
+                } else {
+                    uidByLower[pref.lowercase()]
+                }
+            }
+
+            val chosenUid = when {
+                matchedPreferred != null -> matchedPreferred
+                detectedActiveUid.isNotBlank() && availableUids.any { it.equals(detectedActiveUid, ignoreCase = true) } ->
+                    availableUids.first { it.equals(detectedActiveUid, ignoreCase = true) }
+                availableUids.any { it.isNotBlank() } -> availableUids.first { it.isNotBlank() }
+                else -> ""
+            }
+
+            return UidResolution(
+                availableUids = availableUids,
+                detectedActiveUid = detectedActiveUid,
+                chosenUid = chosenUid
+            )
+        }
 
         internal const val MINIMAL_ESCAPE_TEMPLATE =
             """{"version":1,"maxRaidSessionId":1,"money":0,"playerBag":{"slotCount":30,"slots":[]},"safeSlots":{"slotCount":1,"slots":[]},"weaponSlots":{"slotCount":2,"slots":[]},"consumableSlots":{"slotCount":3,"slots":[]},"bagSlots":{"slotCount":1,"slots":[]},"armorSlots":{"slotCount":1,"slots":[]},"talismanSlots":{"slotCount":1,"slots":[]},"warehouse":{"slotCount":120,"slots":[]},"deathBox":{"hasDeathBox":false,"sceneName":"","x":0.0,"y":0.0,"z":0.0,"items":{"slotCount":0,"slots":[]}},"buildings":[],"upgradeBlueprints":[],"unlockedCraftBlueprintIds":[],"pendingCraftBlueprintItemIds":[],"unlockedHeroes":[],"rescuedHeroes":[],"rescuedNpcIds":[],"achievedNodeKeys":[],"markedItemIds":[],"activatedBeacons":[],"submittedBeacons":[],"builtBridgeKeys":[],"visitedEscapeSceneNames":[],"firstKilledEnemySpawnerKeys":[],"explorerTreasureMapLastClaimDay":-1,"hasEscapedTutorial":true,"selectedHeroInitialized":true,"selectedHero":0,"selectedSkin":0,"selectedSkill":0,"recentSkinByHero":{},"hasPendingHeroLoss":false,"pendingHeroLossHero":-1,"totalIronMoneyEarned":0,"escapeGoldCupClaimedRewardLevel":0,"hasPlayedEndScene":false}"""
@@ -1712,8 +1782,12 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             return found?.let { "$filesDir/$it" }
         }
 
-        val gameFile = fileNames.firstOrNull { it.equals("game.data", ignoreCase = true) }
+        val gameFile = (if (uid.isNotBlank()) {
+            fileNames.firstOrNull { it.equals("game_${uid}_.data", ignoreCase = true) }
+        } else null)
             ?.let { "$filesDir/$it" }
+            ?: fileNames.firstOrNull { it.equals("game.data", ignoreCase = true) }
+                ?.let { "$filesDir/$it" }
 
         return QuickModTargets(
             gameFile = gameFile,

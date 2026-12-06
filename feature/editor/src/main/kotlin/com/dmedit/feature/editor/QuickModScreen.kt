@@ -71,6 +71,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dmedit.core.shell.AppLanguage
 import com.dmedit.core.shell.AppLocaleHolder
@@ -104,6 +106,10 @@ fun QuickModScreen(
     var showHeroPickerDialog by remember { mutableStateOf(false) }
     var showHistoryDialog by remember { mutableStateOf(false) }
     var showCloneUidDialog by remember { mutableStateOf(false) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.onAppResumed()
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Top Header + Presets + UID Selector + Quick Tools
@@ -144,8 +150,8 @@ fun QuickModScreen(
                     IconButton(onClick = { showGuideDialog = true }) {
                         Icon(Icons.Default.Info, contentDescription = bi("Ghi chú & Lưu ý quan trọng", "Notes & Guide", lang))
                     }
-                    IconButton(onClick = { viewModel.rescan() }, enabled = !busy) {
-                        Icon(Icons.Default.Refresh, contentDescription = bi("Quét lại save", "Rescan save", lang))
+                    IconButton(onClick = { viewModel.rescan(followActiveAccount = true) }, enabled = !busy) {
+                        Icon(Icons.Default.Refresh, contentDescription = bi("Quét lại save & đồng bộ UID", "Rescan save & sync UID", lang))
                     }
                 }
 
@@ -192,24 +198,40 @@ fun QuickModScreen(
                             modifier = Modifier.align(Alignment.CenterVertically)
                         )
                         scan.availableUids.forEach { uid ->
+                            val isLiveActive = uid.isNotBlank() && uid.equals(scan.detectedActiveUid, ignoreCase = true)
+                            val chipLabel = when {
+                                uid.isBlank() -> bi("Khách (không UID)", "Guest (no UID)", lang)
+                                isLiveActive && scan.availableUids.size > 1 -> bi("UID $uid (Đang dùng)", "UID $uid (Active)", lang)
+                                else -> "UID $uid"
+                            }
                             FilterChip(
-                                selected = uid == scan.selectedUid,
+                                selected = uid.equals(scan.selectedUid, ignoreCase = true),
                                 onClick = { viewModel.selectUid(uid) },
                                 enabled = !busy,
-                                label = { Text(if (uid.isBlank()) bi("Khách (không UID)", "Guest (no UID)", lang) else "UID $uid") }
+                                label = { Text(chipLabel) }
                             )
                         }
                     }
                     if (scan.selectedUid.isNotBlank()) {
                         Spacer(modifier = Modifier.height(3.dp))
+                        val isManualDifferentFromActive = scan.detectedActiveUid.isNotBlank() &&
+                            !scan.selectedUid.equals(scan.detectedActiveUid, ignoreCase = true)
                         Text(
-                            text = bi(
-                                "🔒 Khóa chặt theo UID ${scan.selectedUid} — tuyệt đối KHÔNG sửa các file mặc định không có UID",
-                                "🔒 Locked strictly to UID ${scan.selectedUid} — NEVER touches default no-UID files",
-                                lang
-                            ),
+                            text = if (isManualDifferentFromActive) {
+                                bi(
+                                    "⚠ Đang chọn thủ công UID ${scan.selectedUid} (game đang đăng nhập UID ${scan.detectedActiveUid} — bấm ↻ để tự chuyển)",
+                                    "⚠ Manually selected UID ${scan.selectedUid} (game is signed in as UID ${scan.detectedActiveUid} — tap ↻ to sync)",
+                                    lang
+                                )
+                            } else {
+                                bi(
+                                    "🔒 Khóa chặt theo UID ${scan.selectedUid} — tuyệt đối KHÔNG sửa các file mặc định không có UID",
+                                    "🔒 Locked strictly to UID ${scan.selectedUid} — NEVER touches default no-UID files",
+                                    lang
+                                )
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (isManualDifferentFromActive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -582,8 +604,8 @@ private fun SoulKnightNotesDialog(
             ) {
                 Text(
                     bi(
-                        "npdmVNEditor v1.3.0 (Soul Knight 8.8.1) • Được tạo bởi Nguyễn Phan Đức Mạnh",
-                        "npdmVNEditor v1.3.0 (Soul Knight 8.8.1) • Created by Nguyễn Phan Đức Mạnh",
+                        "npdmVNEditor v1.3.1 (Soul Knight 8.8.1) • Được tạo bởi Nguyễn Phan Đức Mạnh",
+                        "npdmVNEditor v1.3.1 (Soul Knight 8.8.1) • Created by Nguyễn Phan Đức Mạnh",
                         lang
                     ),
                     style = MaterialTheme.typography.labelMedium,

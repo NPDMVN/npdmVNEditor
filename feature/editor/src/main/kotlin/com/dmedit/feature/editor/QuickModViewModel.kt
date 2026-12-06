@@ -54,8 +54,17 @@ class QuickModViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(QuickModUiState())
     val uiState: StateFlow<QuickModUiState> = _uiState.asStateFlow()
 
+    @Volatile
+    private var lastDetectedActiveUid: String? = null
+
+    @Volatile
+    private var manualSelectedUid: String? = null
+
+    @Volatile
+    private var hasCompletedInitialScan: Boolean = false
+
     init {
-        rescan()
+        rescan(followActiveAccount = true)
         viewModelScope.launch {
             profileRepository.presetRevision.drop(1).collect {
                 val updatedCounts = engine.loadCurrentPresetCounts()
@@ -64,30 +73,128 @@ class QuickModViewModel @Inject constructor(
         }
     }
 
-    fun rescan(preferredUid: String? = null) {
+    fun rescan(preferredUid: String? = null, followActiveAccount: Boolean = false) {
         viewModelScope.launch {
+            val prevSelectedUid = _uiState.value.scan.selectedUid
+            if (followActiveAccount) {
+                manualSelectedUid = null
+            } else if (preferredUid != null) {
+                manualSelectedUid = preferredUid
+            }
+
             _uiState.update { it.copy(isScanning = true, errorMessage = null) }
             val settings = settingsRepository.settings.first()
+            val effectivePreferredUid = if (followActiveAccount) null else preferredUid
             val result = engine.scan(
-                preferredUid = preferredUid ?: _uiState.value.scan.selectedUid.takeIf { it.isNotEmpty() },
+                preferredUid = effectivePreferredUid,
                 packageOverride = settings.activePackageOverride
             )
             val history = engine.loadRollbackHistory()
             val backups = loadSkdbList()
+
+            if (result.hasRoot && result.detectedActiveUid.isNotBlank()) {
+                lastDetectedActiveUid = result.detectedActiveUid
+            }
+            hasCompletedInitialScan = true
+
+            val switchedNotice = if (
+                followActiveAccount &&
+                prevSelectedUid.isNotBlank() &&
+                result.selectedUid.isNotBlank() &&
+                !prevSelectedUid.equals(result.selectedUid, ignoreCase = true)
+            ) {
+                bi(
+                    "🔄 Đã chuyển sang tài khoản đang đăng nhập: UID ${result.selectedUid}",
+                    "🔄 Switched to currently signed-in account: UID ${result.selectedUid}"
+                )
+            } else {
+                null
+            }
+
             _uiState.update {
                 it.copy(
                     isScanning = false,
                     scan = result,
                     rollbackHistory = history,
                     availableSkdbFiles = backups,
+                    statusMessage = switchedNotice ?: it.statusMessage,
                     errorMessage = if (!result.hasRoot) result.rootMessage else null
                 )
             }
         }
     }
 
+    /**
+     * Silently refreshes account/save state whenever the user returns to npdmVNEditor from Soul Knight.
+     * Automatically switches to the newly signed-in UID if the active game account changed.
+     */
+    fun onAppResumed() {
+        val current = _uiState.value
+        if (!hasCompletedInitialScan || current.isScanning || current.isApplying || current.isBusyTool) return
+
+        viewModelScope.launch {
+            val settings = settingsRepository.settings.first()
+            val probeActive = engine.scan(
+                preferredUid = null,
+                packageOverride = settings.activePackageOverride
+            )
+            if (!probeActive.hasRoot) return@launch
+
+            val prevActive = lastDetectedActiveUid
+            val newActive = probeActive.detectedActiveUid
+            val accountSwitched = newActive.isNotBlank() &&
+                (prevActive.isNullOrBlank() || !prevActive.equals(newActive, ignoreCase = true))
+
+            val finalScan = if (accountSwitched) {
+                manualSelectedUid = null
+                lastDetectedActiveUid = newActive
+                probeActive
+            } else {
+                val pinned = manualSelectedUid
+                if (pinned != null &&
+                    probeActive.availableUids.any { it.equals(pinned, ignoreCase = true) } &&
+                    !pinned.equals(probeActive.selectedUid, ignoreCase = true)
+                ) {
+                    engine.scan(
+                        preferredUid = pinned,
+                        packageOverride = settings.activePackageOverride
+                    )
+                } else {
+                    if (newActive.isNotBlank()) lastDetectedActiveUid = newActive
+                    probeActive
+                }
+            }
+
+            val prevSelected = _uiState.value.scan.selectedUid
+            val switchedNotice = if (
+                accountSwitched &&
+                prevSelected.isNotBlank() &&
+                finalScan.selectedUid.isNotBlank() &&
+                !prevSelected.equals(finalScan.selectedUid, ignoreCase = true)
+            ) {
+                bi(
+                    "🔄 Phát hiện đổi tài khoản trong game → tự chuyển sang UID ${finalScan.selectedUid}",
+                    "🔄 Game account change detected → switched to UID ${finalScan.selectedUid}"
+                )
+            } else {
+                null
+            }
+
+            _uiState.update { st ->
+                if (st.isApplying || st.isBusyTool) {
+                    st
+                } else {
+                    st.copy(
+                        scan = finalScan,
+                        statusMessage = switchedNotice ?: st.statusMessage
+                    )
+                }
+            }
+        }
+    }
+
     fun selectUid(uid: String) {
-        rescan(preferredUid = uid)
+        rescan(preferredUid = uid, followActiveAccount = false)
     }
 
     fun updatePlan(transform: (QuickModPlan) -> QuickModPlan) {

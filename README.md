@@ -5,7 +5,7 @@
 - **Tác giả:** Nguyễn Phan Đức Mạnh (`© 2026`)
 - **Kênh YouTube:** [youtube.com/@2ndofSeptember](https://www.youtube.com/@2ndofSeptember)
 - **Video hướng dẫn chi tiết từ A–Z:** [Xem ngay trên YouTube](https://youtu.be/25j17tUBn-I)
-- **Tải APK chính thức (`v1.3.0` — hỗ trợ Soul Knight `8.8.1`):** [GitHub Releases](https://github.com/NPDMVN/npdmVNEditor/releases/latest) • [Google Drive](https://drive.google.com/file/d/1MVu_1yFu-8HbVDcdBNdiZuQJnE_CJSTZ/view?usp=sharing) • [MediaFire](https://www.mediafire.com/file/qthqap71xckzqua/npdmVNEditor.apk/file)
+- **Tải APK chính thức (`v1.3.1` — hỗ trợ Soul Knight `8.8.1`):** [GitHub Releases](https://github.com/NPDMVN/npdmVNEditor/releases/latest) • [Google Drive](https://drive.google.com/file/d/1MVu_1yFu-8HbVDcdBNdiZuQJnE_CJSTZ/view?usp=sharing) • [MediaFire](https://www.mediafire.com/file/qthqap71xckzqua/npdmVNEditor.apk/file)
 - **Giấy phép:** [PolyForm Noncommercial 1.0.0](LICENSE) *(Miễn phí sử dụng & chỉnh sửa phi thương mại — bắt buộc giữ tên tác giả, xem [NOTICE](NOTICE))*
 
 > `Required Notice: Copyright (c) 2026 Nguyễn Phan Đức Mạnh (https://github.com/NPDMVN/npdmVNEditor | https://www.youtube.com/@2ndofSeptember)`

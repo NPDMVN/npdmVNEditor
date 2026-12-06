@@ -308,7 +308,7 @@ class BackupsViewModel @Inject constructor(
 
     private fun resolveAppVersionName(): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.3.0"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.3.1"
 
     fun deleteBackup(archive: BackupArchiveInfo) {
         viewModelScope.launch {

@@ -393,4 +393,19 @@ class AndroidRootBackend @Inject constructor(
             }.getOrDefault(emptyList())
         }
     }
+
+    /**
+     * Lists non-directory file names in [dirPath] ordered from most recently modified to oldest.
+     * Used as a fast single-command mtime tie-breaker when multiple account UIDs exist on disk.
+     */
+    suspend fun listFileNamesByMtimeDesc(dirPath: String): List<String> = withContext(Dispatchers.IO) {
+        val cleanDir = dirPath.trimEnd('/')
+        val cmd = rootProber.buildToolCommand("ls", "-1t -p ${ShellEscaper.quote(cleanDir)}")
+        val res = rootProber.execRoot(cmd)
+        if (!res.isSuccess) return@withContext emptyList()
+        res.stdout.mapNotNull { raw ->
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.endsWith("/")) null else trimmed
+        }
+    }
 }
