@@ -96,6 +96,7 @@ class SettingsViewModel @Inject constructor(
     fun toggleAutoBackup(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoBackupBeforeSave(enabled) }
     fun toggleShowDiff(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowDiffBeforeSave(enabled) }
     fun setLanguage(language: AppLanguage) = viewModelScope.launch { settingsRepository.setLanguage(language) }
+    fun setDarkThemeMode(mode: String) = viewModelScope.launch { settingsRepository.setDarkThemeMode(mode) }
 
     fun updateCustomToybox(enabled: Boolean, command: String) {
         viewModelScope.launch {

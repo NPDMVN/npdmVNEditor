@@ -93,4 +93,12 @@ class SettingsRepository @Inject constructor(
         AppLocaleHolder.update(language)
         context.settingsDataStore.edit { it[Keys.APP_LANGUAGE] = language.code }
     }
+
+    suspend fun setDarkThemeMode(mode: String) {
+        val normalized = when (mode.lowercase()) {
+            "dark", "light", "system" -> mode.lowercase()
+            else -> "system"
+        }
+        context.settingsDataStore.edit { it[Keys.DARK_THEME_MODE] = normalized }
+    }
 }

@@ -2,18 +2,28 @@ package com.dmedit.feature.backups
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
@@ -21,11 +31,15 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FolderShared
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,6 +59,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +72,7 @@ import com.dmedit.core.model.BackupArchiveInfo
 import com.dmedit.core.shell.AppLocaleHolder
 import com.dmedit.core.shell.bi
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BackupsScreen(
     incomingBackupUri: android.net.Uri? = null,
@@ -61,6 +82,8 @@ fun BackupsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lang by AppLocaleHolder.language.collectAsStateWithLifecycle()
+    val config = LocalConfiguration.current
+    val isCompactWidth = config.screenWidthDp < 520
     var showCreateDialog by remember { mutableStateOf(false) }
     var inspectTarget by remember { mutableStateOf<BackupArchiveInfo?>(null) }
     var deleteTarget by remember { mutableStateOf<BackupArchiveInfo?>(null) }
@@ -77,32 +100,71 @@ fun BackupsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
-            FloatingActionButton(onClick = { showCreateDialog = true }) {
+            FloatingActionButton(
+                onClick = { showCreateDialog = true },
+                containerColor = Color(0xFF10B981),
+                contentColor = Color.White
+            ) {
                 Icon(Icons.Default.Add, contentDescription = bi("Tạo backup .skdb", "Create .skdb backup", lang))
             }
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(bi("Quản lý Sao lưu (.skdb v2)", "Backup Manager (.skdb v2)", lang), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "${state.activeProfileName} • ${state.backupsDirPath}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            // Vibrant Emerald-Cyan Header Banner
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF059669), Color(0xFF0D9488), Color(0xFF0284C7))
+                        )
                     )
-                }
-                OutlinedButton(onClick = { importPicker.launch(arrayOf("*/*")) }) {
-                    Icon(Icons.Default.FileOpen, contentDescription = null)
-                    Text(bi(" Nhập .skdb", " Import .skdb", lang))
-                }
-                IconButton(onClick = viewModel::refresh) {
-                    Icon(Icons.Default.Refresh, contentDescription = bi("Làm mới", "Refresh", lang))
+                    .padding(12.dp)
+            ) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f, fill = true)) {
+                        Text(
+                            bi("Quản lý Sao lưu (.skdb v2)", "Backup Manager (.skdb v2)", lang),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${state.activeProfileName} • ${state.backupsDirPath}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.88f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { importPicker.launch(arrayOf("*/*")) },
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color.White.copy(alpha = 0.18f),
+                                contentColor = Color.White
+                            ),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f))
+                        ) {
+                            Icon(Icons.Default.FileOpen, contentDescription = null)
+                            Text(bi(" Nhập .skdb", " Import .skdb", lang), maxLines = 1, softWrap = false)
+                        }
+                        IconButton(onClick = viewModel::refresh) {
+                            Icon(Icons.Default.Refresh, tint = Color.White, contentDescription = bi("Làm mới", "Refresh", lang))
+                        }
+                    }
                 }
             }
 
@@ -128,29 +190,81 @@ fun BackupsScreen(
                         )
                     )
                 }
-                else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 88.dp)
+                ) {
                     items(state.backups, key = { it.filePath }) { archive ->
+                        var rowMenuExpanded by remember(archive.filePath) { mutableStateOf(false) }
                         ListItem(
                             modifier = Modifier.clickable { inspectTarget = archive },
                             leadingContent = {
-                                Icon(Icons.Default.Archive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                val badgeColor = if (archive.isLegacySkdb) Color(0xFFF59E0B) else Color(0xFF10B981)
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(badgeColor.copy(alpha = 0.16f))
+                                ) {
+                                    Icon(
+                                        Icons.Default.Archive,
+                                        contentDescription = null,
+                                        tint = badgeColor,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             },
-                            headlineContent = { Text(archive.fileName) },
+                            headlineContent = {
+                                Text(
+                                    text = archive.fileName,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             supportingContent = {
                                 val badge = if (archive.isLegacySkdb) "SKDB Legacy" else "SKDB v2 (SHA-256)"
                                 val sanitized = if (archive.manifest?.sanitized == true) bi(" • Đã xóa Account ID", " • Account ID Stripped", lang) else ""
                                 Text("$badge • ${archive.entryNames.size} ${bi("tệp", "files", lang)} • ${archive.sizeBytes / 1024} KB$sanitized")
                             },
                             trailingContent = {
-                                Row {
-                                    IconButton(onClick = { inspectTarget = archive }) {
-                                        Icon(Icons.Default.Restore, contentDescription = bi("Khôi phục / Sửa", "Restore / Edit", lang))
+                                if (isCompactWidth) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { inspectTarget = archive }) {
+                                            Icon(Icons.Default.Restore, contentDescription = bi("Khôi phục / Sửa", "Restore / Edit", lang))
+                                        }
+                                        Box {
+                                            IconButton(onClick = { rowMenuExpanded = true }) {
+                                                Icon(Icons.Default.MoreVert, contentDescription = bi("Tùy chọn", "Options", lang))
+                                            }
+                                            DropdownMenu(
+                                                expanded = rowMenuExpanded,
+                                                onDismissRequest = { rowMenuExpanded = false }
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = { Text(bi("Xuất sang thư mục chia sẻ", "Export to Shared Folder", lang)) },
+                                                    leadingIcon = { Icon(Icons.Default.FolderShared, contentDescription = null) },
+                                                    onClick = { rowMenuExpanded = false; viewModel.exportToSharedFolder(archive) }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text(bi("Xóa", "Delete", lang), color = MaterialTheme.colorScheme.error) },
+                                                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                                    onClick = { rowMenuExpanded = false; deleteTarget = archive }
+                                                )
+                                            }
+                                        }
                                     }
-                                    IconButton(onClick = { viewModel.exportToSharedFolder(archive) }) {
-                                        Icon(Icons.Default.FolderShared, contentDescription = bi("Xuất sang thư mục chia sẻ", "Export to Shared Folder", lang))
-                                    }
-                                    IconButton(onClick = { deleteTarget = archive }) {
-                                        Icon(Icons.Default.Delete, contentDescription = bi("Xóa", "Delete", lang))
+                                } else {
+                                    Row {
+                                        IconButton(onClick = { inspectTarget = archive }) {
+                                            Icon(Icons.Default.Restore, contentDescription = bi("Khôi phục / Sửa", "Restore / Edit", lang))
+                                        }
+                                        IconButton(onClick = { viewModel.exportToSharedFolder(archive) }) {
+                                            Icon(Icons.Default.FolderShared, contentDescription = bi("Xuất sang thư mục chia sẻ", "Export to Shared Folder", lang))
+                                        }
+                                        IconButton(onClick = { deleteTarget = archive }) {
+                                            Icon(Icons.Default.Delete, contentDescription = bi("Xóa", "Delete", lang))
+                                        }
                                     }
                                 }
                             }
@@ -194,7 +308,8 @@ fun BackupsScreen(
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    LazyColumn(modifier = Modifier.height(180.dp)) {
+                    val maxDialogListH = (config.screenHeightDp * 0.28f).dp.coerceIn(96.dp, 190.dp)
+                    LazyColumn(modifier = Modifier.heightIn(max = maxDialogListH)) {
                         items(state.availableGameFiles, key = { it.name }) { entry ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(
@@ -243,7 +358,8 @@ fun BackupsScreen(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    LazyColumn(modifier = Modifier.height(220.dp)) {
+                    val maxInspectListH = (config.screenHeightDp * 0.36f).dp.coerceIn(100.dp, 230.dp)
+                    LazyColumn(modifier = Modifier.heightIn(max = maxInspectListH)) {
                         items(archive.entryNames) { entryPath ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,

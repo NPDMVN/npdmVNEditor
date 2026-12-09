@@ -38,6 +38,7 @@ data class QuickModUiState(
     val availableSkdbFiles: List<File> = emptyList(),
     val healthReport: SaveHealthReport? = null,
     val lastApplySucceeded: Boolean = false,
+    val darkThemeMode: String = "system",
     val statusMessage: String? = null,
     val errorMessage: String? = null
 )
@@ -70,6 +71,17 @@ class QuickModViewModel @Inject constructor(
                 val updatedCounts = engine.loadCurrentPresetCounts()
                 _uiState.update { st -> st.copy(scan = st.scan.copy(presetCounts = updatedCounts)) }
             }
+        }
+        viewModelScope.launch {
+            settingsRepository.settings.collect { s ->
+                _uiState.update { st -> st.copy(darkThemeMode = s.darkThemeMode) }
+            }
+        }
+    }
+
+    fun toggleDarkTheme(currentlyDark: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setDarkThemeMode(if (currentlyDark) "light" else "dark")
         }
     }
 
@@ -104,8 +116,8 @@ class QuickModViewModel @Inject constructor(
                 !prevSelectedUid.equals(result.selectedUid, ignoreCase = true)
             ) {
                 bi(
-                    "🔄 Đã chuyển sang tài khoản đang đăng nhập: UID ${result.selectedUid}",
-                    "🔄 Switched to currently signed-in account: UID ${result.selectedUid}"
+                    "Đã chuyển sang tài khoản đang đăng nhập: UID ${result.selectedUid}",
+                    "Switched to currently signed-in account: UID ${result.selectedUid}"
                 )
             } else {
                 null
@@ -173,8 +185,8 @@ class QuickModViewModel @Inject constructor(
                 !prevSelected.equals(finalScan.selectedUid, ignoreCase = true)
             ) {
                 bi(
-                    "🔄 Phát hiện đổi tài khoản trong game → tự chuyển sang UID ${finalScan.selectedUid}",
-                    "🔄 Game account change detected → switched to UID ${finalScan.selectedUid}"
+                    "Phát hiện đổi tài khoản trong game → tự chuyển sang UID ${finalScan.selectedUid}",
+                    "Game account change detected → switched to UID ${finalScan.selectedUid}"
                 )
             } else {
                 null
@@ -424,8 +436,8 @@ class QuickModViewModel @Inject constructor(
                             scan = newScan,
                             rollbackHistory = history,
                             progressLogs = it.progressLogs + bi(
-                                "↺ Đã khôi phục nguyên trạng $count tệp (${session.summary}).",
-                                "↺ Restored $count original file(s) (${session.summary})."
+                                "[Hoàn tác] Đã khôi phục nguyên trạng $count tệp (${session.summary}).",
+                                "[Rollback] Restored $count original file(s) (${session.summary})."
                             ),
                             statusMessage = bi(
                                 "✓ Đã hoàn tác nguyên trạng $count tệp!",

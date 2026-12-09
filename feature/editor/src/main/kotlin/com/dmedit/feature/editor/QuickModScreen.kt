@@ -1,11 +1,15 @@
 package com.dmedit.feature.editor
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,35 +17,49 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Deselect
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SubdirectoryArrowRight
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -65,10 +83,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -111,164 +134,122 @@ fun QuickModScreen(
         viewModel.onAppResumed()
     }
 
+    val config = LocalConfiguration.current
+    val isCompactWidth = config.screenWidthDp < 440
+    val systemDark = isSystemInDarkTheme()
+    val isCurrentlyDark = when (state.darkThemeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        // Top Header + Presets + UID Selector + Quick Tools
-        Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+        // Vibrant Prism Gradient Top App Bar (compact height for landscape phones & emulators!)
+        val headerGradient = Brush.horizontalGradient(
+            listOf(
+                Color(0xFF0284C7),
+                Color(0xFF6366F1),
+                Color(0xFFC026D3),
+                Color(0xFFEC4899)
+            )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(headerGradient)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.22f))
                 ) {
-                    Icon(Icons.Default.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            bi("npdmVNEditor • Sửa Nhanh Soul Knight", "npdmVNEditor • Soul Knight Quick Mod", lang),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = if (scan.hasRoot) {
-                                val fmt = if (scan.preferModernFormat) "AES-256 (.data.new)" else "DES (.data)"
-                                val author = bi("Được tạo bởi Nguyễn Phan Đức Mạnh", "Created by Nguyễn Phan Đức Mạnh", lang)
-                                "${scan.packageName} • $fmt • $author"
-                            } else {
-                                bi(
-                                    "Chưa có quyền Root • Được tạo bởi Nguyễn Phan Đức Mạnh",
-                                    "No Root access • Created by Nguyễn Phan Đức Mạnh",
-                                    lang
-                                )
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    AssistChip(
-                        onClick = viewModel::toggleLanguage,
-                        leadingIcon = { Icon(Icons.Default.Language, contentDescription = null) },
-                        label = { Text(lang.shortBadge) }
-                    )
-                    IconButton(onClick = { showGuideDialog = true }) {
-                        Icon(Icons.Default.Info, contentDescription = bi("Ghi chú & Lưu ý quan trọng", "Notes & Guide", lang))
-                    }
-                    IconButton(onClick = { viewModel.rescan(followActiveAccount = true) }, enabled = !busy) {
-                        Icon(Icons.Default.Refresh, contentDescription = bi("Quét lại save & đồng bộ UID", "Rescan save & sync UID", lang))
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    AssistChip(
-                        onClick = viewModel::selectNoIapSafe,
-                        enabled = !busy,
-                        leadingIcon = { Icon(Icons.Default.Security, contentDescription = null) },
-                        label = { Text(bi("No-IAP (Nick chính)", "No-IAP (Main Acc)", lang)) }
-                    )
-                    AssistChip(
-                        onClick = viewModel::selectCloudSafe,
-                        enabled = !busy,
-                        leadingIcon = { Icon(Icons.Default.VerifiedUser, contentDescription = null) },
-                        label = { Text(bi("Chuẩn Cloud", "Cloud Safe", lang)) }
-                    )
-                    AssistChip(
-                        onClick = viewModel::selectAllMax,
-                        enabled = !busy,
-                        leadingIcon = { Icon(Icons.Default.SelectAll, contentDescription = null) },
-                        label = { Text("Full Offline") }
-                    )
-                    AssistChip(
-                        onClick = viewModel::selectNone,
-                        enabled = !busy,
-                        leadingIcon = { Icon(Icons.Default.Deselect, contentDescription = null) },
-                        label = { Text(bi("Bỏ chọn", "Clear All", lang)) }
+                    Icon(
+                        Icons.Default.Bolt,
+                        contentDescription = null,
+                        tint = Color(0xFFFDE047),
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-
-                if (scan.availableUids.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = bi("Tài khoản UID:", "Account UID:", lang),
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.align(Alignment.CenterVertically)
-                        )
-                        scan.availableUids.forEach { uid ->
-                            val isLiveActive = uid.isNotBlank() && uid.equals(scan.detectedActiveUid, ignoreCase = true)
-                            val chipLabel = when {
-                                uid.isBlank() -> bi("Khách (không UID)", "Guest (no UID)", lang)
-                                isLiveActive && scan.availableUids.size > 1 -> bi("UID $uid (Đang dùng)", "UID $uid (Active)", lang)
-                                else -> "UID $uid"
-                            }
-                            FilterChip(
-                                selected = uid.equals(scan.selectedUid, ignoreCase = true),
-                                onClick = { viewModel.selectUid(uid) },
-                                enabled = !busy,
-                                label = { Text(chipLabel) }
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        bi("npdmVNEditor • Sửa Nhanh", "npdmVNEditor • Quick Mod", lang),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (scan.hasRoot) {
+                            val fmt = if (scan.preferModernFormat) "AES-256 (.data.new)" else "DES (.data)"
+                            val author = bi("Nguyễn Phan Đức Mạnh", "Nguyễn Phan Đức Mạnh", lang)
+                            "${scan.packageName} • $fmt • $author"
+                        } else {
+                            bi(
+                                "Chưa có quyền Root • Nguyễn Phan Đức Mạnh",
+                                "No Root access • Nguyễn Phan Đức Mạnh",
+                                lang
                             )
-                        }
-                    }
-                    if (scan.selectedUid.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(3.dp))
-                        val isManualDifferentFromActive = scan.detectedActiveUid.isNotBlank() &&
-                            !scan.selectedUid.equals(scan.detectedActiveUid, ignoreCase = true)
-                        Text(
-                            text = if (isManualDifferentFromActive) {
-                                bi(
-                                    "⚠ Đang chọn thủ công UID ${scan.selectedUid} (game đang đăng nhập UID ${scan.detectedActiveUid} — bấm ↻ để tự chuyển)",
-                                    "⚠ Manually selected UID ${scan.selectedUid} (game is signed in as UID ${scan.detectedActiveUid} — tap ↻ to sync)",
-                                    lang
-                                )
-                            } else {
-                                bi(
-                                    "🔒 Khóa chặt theo UID ${scan.selectedUid} — tuyệt đối KHÔNG sửa các file mặc định không có UID",
-                                    "🔒 Locked strictly to UID ${scan.selectedUid} — NEVER touches default no-UID files",
-                                    lang
-                                )
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isManualDifferentFromActive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
-                        )
-                    }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                val headerIconMod = if (isCompactWidth) Modifier.size(38.dp) else Modifier
+                AssistChip(
+                    onClick = viewModel::toggleLanguage,
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = Color.White.copy(alpha = 0.2f),
+                        labelColor = Color.White,
+                        leadingIconContentColor = Color.White
+                    ),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                    leadingIcon = { Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text(lang.shortBadge, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold) }
+                )
+                IconButton(
+                    onClick = { viewModel.toggleDarkTheme(isCurrentlyDark) },
+                    modifier = headerIconMod
                 ) {
-                    AssistChip(
-                        onClick = viewModel::runHealthCheck,
-                        enabled = scan.hasRoot && !busy,
-                        leadingIcon = { Icon(Icons.Default.HealthAndSafety, contentDescription = null) },
-                        label = { Text(bi("Khám sức khỏe Save", "Save Health Check", lang)) }
-                    )
-                    AssistChip(
-                        onClick = { showCloneUidDialog = true },
-                        enabled = scan.hasRoot && scan.selectedUid.isNotBlank() && !busy,
-                        leadingIcon = { Icon(Icons.Default.SwapHoriz, contentDescription = null) },
-                        label = { Text(bi("Chuyển / Nhập UID", "Clone / Import UID", lang)) }
-                    )
-                    AssistChip(
-                        onClick = { showHistoryDialog = true },
-                        enabled = !busy,
-                        leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
-                        label = { Text(bi("Lịch sử hoàn tác (${state.rollbackHistory.size})", "Rollback History (${state.rollbackHistory.size})", lang)) }
-                    )
-                    AssistChip(
-                        onClick = viewModel::launchSoulKnight,
-                        enabled = scan.packageName.isNotBlank() && !busy,
-                        leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null) },
-                        label = { Text(bi("Mở Soul Knight", "Launch Soul Knight", lang)) }
+                    Icon(
+                        imageVector = if (isCurrentlyDark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        tint = if (isCurrentlyDark) Color(0xFFFDE047) else Color.White,
+                        contentDescription = if (isCurrentlyDark) {
+                            bi("Chuyển sang giao diện Sáng", "Switch to Light Mode", lang)
+                        } else {
+                            bi("Chuyển sang giao diện Tối", "Switch to Dark Mode", lang)
+                        }
                     )
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
-                DetectedFilesStrip(targets = scan.targets, lang = lang)
+                IconButton(onClick = { showGuideDialog = true }, modifier = headerIconMod) {
+                    Icon(
+                        Icons.Default.Info,
+                        tint = Color.White,
+                        contentDescription = bi("Ghi chú & Lưu ý quan trọng", "Notes & Guide", lang)
+                    )
+                }
+                IconButton(
+                    onClick = { viewModel.rescan(followActiveAccount = true) },
+                    enabled = !busy,
+                    modifier = headerIconMod
+                ) {
+                    Icon(
+                        Icons.Default.Refresh,
+                        tint = Color.White,
+                        contentDescription = bi("Quét lại save & đồng bộ UID", "Rescan save & sync UID", lang)
+                    )
+                }
             }
         }
 
@@ -282,7 +263,7 @@ fun QuickModScreen(
                     text = err,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(10.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
         }
@@ -290,7 +271,7 @@ fun QuickModScreen(
             Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = msg,
@@ -300,15 +281,15 @@ fun QuickModScreen(
                     )
                     if (state.lastApplySucceeded && scan.packageName.isNotBlank()) {
                         TextButton(onClick = viewModel::launchSoulKnight) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Text(bi("Mở Game", "Launch", lang))
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(bi("Mở Game", "Launch", lang), maxLines = 1, softWrap = false)
                         }
                     }
                 }
             }
         }
 
-        // Main Checklist Content
+        // Main Scrollable Content (includes Presets, Account UID Selector, Quick Tools & Checklists)
         if (state.isScanning) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
@@ -322,6 +303,168 @@ fun QuickModScreen(
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Control Panel Card: Presets + UID Selector + Quick Tools + Detected Files
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val emeraldAccent = if (isCurrentlyDark) Color(0xFF34D399) else Color(0xFF059669)
+                        val cyanAccent = if (isCurrentlyDark) Color(0xFF22D3EE) else Color(0xFF0284C7)
+                        val magentaAccent = if (isCurrentlyDark) Color(0xFFE879F9) else Color(0xFFA21CAF)
+                        val roseAccent = if (isCurrentlyDark) Color(0xFFFB7185) else Color(0xFFE11D48)
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            AssistChip(
+                                onClick = viewModel::selectNoIapSafe,
+                                enabled = !busy,
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = emeraldAccent.copy(alpha = 0.14f),
+                                    labelColor = emeraldAccent,
+                                    leadingIconContentColor = emeraldAccent
+                                ),
+                                border = BorderStroke(1.dp, emeraldAccent.copy(alpha = 0.45f)),
+                                leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                label = { Text(bi("No-IAP (Nick chính)", "No-IAP (Main Acc)", lang), fontWeight = FontWeight.Medium) }
+                            )
+                            AssistChip(
+                                onClick = viewModel::selectCloudSafe,
+                                enabled = !busy,
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = cyanAccent.copy(alpha = 0.14f),
+                                    labelColor = cyanAccent,
+                                    leadingIconContentColor = cyanAccent
+                                ),
+                                border = BorderStroke(1.dp, cyanAccent.copy(alpha = 0.45f)),
+                                leadingIcon = { Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                label = { Text(bi("Chuẩn Cloud", "Cloud Safe", lang), fontWeight = FontWeight.Medium) }
+                            )
+                            AssistChip(
+                                onClick = viewModel::selectAllMax,
+                                enabled = !busy,
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = magentaAccent.copy(alpha = 0.14f),
+                                    labelColor = magentaAccent,
+                                    leadingIconContentColor = magentaAccent
+                                ),
+                                border = BorderStroke(1.dp, magentaAccent.copy(alpha = 0.45f)),
+                                leadingIcon = { Icon(Icons.Default.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                label = { Text("Full Offline", fontWeight = FontWeight.Medium) }
+                            )
+                            AssistChip(
+                                onClick = viewModel::selectNone,
+                                enabled = !busy,
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = roseAccent.copy(alpha = 0.12f),
+                                    labelColor = roseAccent,
+                                    leadingIconContentColor = roseAccent
+                                ),
+                                border = BorderStroke(1.dp, roseAccent.copy(alpha = 0.4f)),
+                                leadingIcon = { Icon(Icons.Default.Deselect, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                label = { Text(bi("Bỏ chọn", "Clear All", lang)) }
+                            )
+                        }
+
+                        if (scan.availableUids.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = bi("Tài khoản UID:", "Account UID:", lang),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.align(Alignment.CenterVertically)
+                                )
+                                scan.availableUids.forEach { uid ->
+                                    val isLiveActive = uid.isNotBlank() && uid.equals(scan.detectedActiveUid, ignoreCase = true)
+                                    val chipLabel = when {
+                                        uid.isBlank() -> bi("Khách (không UID)", "Guest (no UID)", lang)
+                                        isLiveActive && scan.availableUids.size > 1 -> bi("UID $uid (Đang dùng)", "UID $uid (Active)", lang)
+                                        else -> "UID $uid"
+                                    }
+                                    FilterChip(
+                                        selected = uid.equals(scan.selectedUid, ignoreCase = true),
+                                        onClick = { viewModel.selectUid(uid) },
+                                        enabled = !busy,
+                                        label = { Text(chipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    )
+                                }
+                            }
+                            if (scan.selectedUid.isNotBlank()) {
+                                val isManualDifferentFromActive = scan.detectedActiveUid.isNotBlank() &&
+                                    !scan.selectedUid.equals(scan.detectedActiveUid, ignoreCase = true)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isManualDifferentFromActive) Icons.Default.Warning else Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = if (isManualDifferentFromActive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (isManualDifferentFromActive) {
+                                            bi(
+                                                "Đang chọn thủ công UID ${scan.selectedUid} (game đang đăng nhập UID ${scan.detectedActiveUid} — bấm Làm mới để tự chuyển)",
+                                                "Manually selected UID ${scan.selectedUid} (game is signed in as UID ${scan.detectedActiveUid} — tap Refresh to sync)",
+                                                lang
+                                            )
+                                        } else {
+                                            bi(
+                                                "Khóa chặt theo UID ${scan.selectedUid} — tuyệt đối KHÔNG sửa các file mặc định không có UID",
+                                                "Locked strictly to UID ${scan.selectedUid} — NEVER touches default no-UID files",
+                                                lang
+                                            )
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isManualDifferentFromActive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            AssistChip(
+                                onClick = viewModel::runHealthCheck,
+                                enabled = scan.hasRoot && !busy,
+                                leadingIcon = { Icon(Icons.Default.HealthAndSafety, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                label = { Text(bi("Khám sức khỏe Save", "Save Health Check", lang)) }
+                            )
+                            AssistChip(
+                                onClick = { showCloneUidDialog = true },
+                                enabled = scan.hasRoot && scan.selectedUid.isNotBlank() && !busy,
+                                leadingIcon = { Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                label = { Text(bi("Chuyển / Nhập UID", "Clone / Import UID", lang)) }
+                            )
+                            AssistChip(
+                                onClick = { showHistoryDialog = true },
+                                enabled = !busy,
+                                leadingIcon = { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                label = { Text(bi("Lịch sử hoàn tác (${state.rollbackHistory.size})", "Rollback History (${state.rollbackHistory.size})", lang)) }
+                            )
+                            AssistChip(
+                                onClick = viewModel::launchSoulKnight,
+                                enabled = scan.packageName.isNotBlank() && !busy,
+                                leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                label = { Text(bi("Mở Soul Knight", "Launch Soul Knight", lang)) }
+                            )
+                        }
+
+                        DetectedFilesStrip(targets = scan.targets, lang = lang)
+                    }
+                }
+
                 ImportantNotesCard(
                     selectedUid = scan.selectedUid,
                     targets = scan.targets,
@@ -396,36 +539,89 @@ fun QuickModScreen(
             }
         }
 
-        // Sticky Bottom Action Bar
-        Surface(tonalElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    FilterChip(
-                        selected = plan.autoCreateSkdbBackup,
-                        onClick = { viewModel.updatePlan { it.copy(autoCreateSkdbBackup = !it.autoCreateSkdbBackup) } },
-                        enabled = !busy,
-                        label = { Text(bi("Tự backup .skdb", "Auto .skdb", lang), style = MaterialTheme.typography.labelSmall) }
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (state.rollbackHistory.isNotEmpty()) {
-                        OutlinedButton(
-                            onClick = viewModel::rollbackLatestSession,
-                            enabled = !busy
-                        ) {
-                            Icon(Icons.Default.History, contentDescription = null)
-                            Text(bi(" Hoàn tác", " Rollback", lang))
-                        }
-                    }
-                    Button(
-                        onClick = viewModel::applySelected,
-                        enabled = scan.hasRoot && !state.isScanning && !busy && plan.selectedCount > 0
+        // Responsive Sticky Bottom Action Bar with Vibrant Prism Gradient Apply Button
+        val canApply = scan.hasRoot && !state.isScanning && !busy && plan.selectedCount > 0
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 4.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color(0xFF06B6D4),
+                                    Color(0xFF6366F1),
+                                    Color(0xFFD946EF),
+                                    Color(0xFFF59E0B)
+                                )
+                            )
+                        )
+                )
+                if (isCompactWidth) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Icon(Icons.Default.AutoFixHigh, contentDescription = null)
-                        Text(bi(" Áp dụng (${plan.selectedCount})", " Apply (${plan.selectedCount})", lang))
+                        FilterChip(
+                            selected = plan.autoCreateSkdbBackup,
+                            onClick = { viewModel.updatePlan { it.copy(autoCreateSkdbBackup = !it.autoCreateSkdbBackup) } },
+                            enabled = !busy,
+                            label = { Text(bi("Backup .skdb", "Auto .skdb", lang), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
+                        )
+                        if (state.rollbackHistory.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = viewModel::rollbackLatestSession,
+                                enabled = !busy
+                            ) {
+                                Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(bi("Hoàn tác", "Rollback", lang), maxLines = 1, softWrap = false)
+                            }
+                        }
+                        VibrantApplyButton(
+                            label = bi("Áp dụng (${plan.selectedCount})", "Apply (${plan.selectedCount})", lang),
+                            enabled = canApply,
+                            onClick = viewModel::applySelected
+                        )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        FilterChip(
+                            selected = plan.autoCreateSkdbBackup,
+                            onClick = { viewModel.updatePlan { it.copy(autoCreateSkdbBackup = !it.autoCreateSkdbBackup) } },
+                            enabled = !busy,
+                            label = { Text(bi("Tự backup .skdb", "Auto .skdb", lang), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        if (state.rollbackHistory.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = viewModel::rollbackLatestSession,
+                                enabled = !busy
+                            ) {
+                                Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(bi("Hoàn tác", "Rollback", lang), maxLines = 1, softWrap = false)
+                            }
+                        }
+                        VibrantApplyButton(
+                            label = bi("Áp dụng (${plan.selectedCount})", "Apply (${plan.selectedCount})", lang),
+                            enabled = canApply,
+                            onClick = viewModel::applySelected
+                        )
                     }
                 }
             }
@@ -604,8 +800,8 @@ private fun SoulKnightNotesDialog(
             ) {
                 Text(
                     bi(
-                        "npdmVNEditor v1.3.1 (Soul Knight 8.8.1) • Được tạo bởi Nguyễn Phan Đức Mạnh",
-                        "npdmVNEditor v1.3.1 (Soul Knight 8.8.1) • Created by Nguyễn Phan Đức Mạnh",
+                        "npdmVNEditor v1.3.2 (Soul Knight 8.8.1) • Được tạo bởi Nguyễn Phan Đức Mạnh",
+                        "npdmVNEditor v1.3.2 (Soul Knight 8.8.1) • Created by Nguyễn Phan Đức Mạnh",
                         lang
                     ),
                     style = MaterialTheme.typography.labelMedium,
@@ -628,9 +824,9 @@ private fun SoulKnightNotesDialog(
                 }
                 HorizontalDivider()
 
-                Text(
-                    bi("📌 Hướng dẫn nhanh (3 bước)", "📌 Quick Guide (3 Steps)", lang),
-                    style = MaterialTheme.typography.titleSmall
+                SectionHeaderRow(
+                    icon = Icons.Default.Tune,
+                    title = bi("Hướng dẫn nhanh (3 bước)", "Quick Guide (3 Steps)", lang)
                 )
                 Text(
                     bi(
@@ -645,9 +841,10 @@ private fun SoulKnightNotesDialog(
                     style = MaterialTheme.typography.bodySmall
                 )
 
-                Text(
-                    bi("⚠️ Lưu ý quan trọng khi sử dụng", "⚠️ Important Usage Tips", lang),
-                    style = MaterialTheme.typography.titleSmall
+                SectionHeaderRow(
+                    icon = Icons.Default.Warning,
+                    title = bi("Lưu ý quan trọng khi sử dụng", "Important Usage Tips", lang),
+                    tint = MaterialTheme.colorScheme.tertiary
                 )
                 Text(
                     bi(
@@ -664,10 +861,10 @@ private fun SoulKnightNotesDialog(
                     style = MaterialTheme.typography.bodySmall
                 )
 
-                Text(
-                    bi("🛡️ Cam kết an toàn & Quyền riêng tư", "🛡️ Security & Privacy Commitment", lang),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
+                SectionHeaderRow(
+                    icon = Icons.Default.Shield,
+                    title = bi("Cam kết an toàn & Quyền riêng tư", "Security & Privacy Commitment", lang),
+                    tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     bi(
@@ -682,10 +879,10 @@ private fun SoulKnightNotesDialog(
                     style = MaterialTheme.typography.bodySmall
                 )
 
-                Text(
-                    bi("⚖️ Miễn trừ trách nhiệm", "⚖️ Disclaimer", lang),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.error
+                SectionHeaderRow(
+                    icon = Icons.Default.Gavel,
+                    title = bi("Miễn trừ trách nhiệm", "Disclaimer", lang),
+                    tint = MaterialTheme.colorScheme.error
                 )
                 Text(
                     bi(
@@ -702,10 +899,10 @@ private fun SoulKnightNotesDialog(
                     style = MaterialTheme.typography.bodySmall
                 )
 
-                Text(
-                    bi("📜 Bản quyền & Điều khoản tái sử dụng", "📜 Copyright & Reuse License", lang),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
+                SectionHeaderRow(
+                    icon = Icons.Default.Description,
+                    title = bi("Bản quyền & Điều khoản tái sử dụng", "Copyright & Reuse License", lang),
+                    tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     bi(
@@ -755,10 +952,10 @@ private fun SaveHealthDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 report.items.forEach { item ->
-                    val prefix = when (item.severity) {
-                        HealthSeverity.OK -> "✅"
-                        HealthSeverity.WARNING -> "⚠️"
-                        HealthSeverity.CRITICAL -> "⛔"
+                    val severityIcon = when (item.severity) {
+                        HealthSeverity.OK -> Icons.Default.CheckCircle
+                        HealthSeverity.WARNING -> Icons.Default.Warning
+                        HealthSeverity.CRITICAL -> Icons.Default.Error
                     }
                     val color = when (item.severity) {
                         HealthSeverity.OK -> MaterialTheme.colorScheme.primary
@@ -766,7 +963,13 @@ private fun SaveHealthDialog(
                         HealthSeverity.CRITICAL -> MaterialTheme.colorScheme.error
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("$prefix ${item.title}", style = MaterialTheme.typography.titleSmall, color = color)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(severityIcon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+                            Text(item.title, style = MaterialTheme.typography.titleSmall, color = color)
+                        }
                         Text(item.detail, style = MaterialTheme.typography.bodySmall)
                     }
                     HorizontalDivider()
@@ -836,7 +1039,8 @@ private fun HeroPickerDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.38f).dp.coerceIn(110.dp, 300.dp)
+                LazyColumn(modifier = Modifier.heightIn(max = maxListHeight)) {
                     items(filtered, key = { it.key }) { hero ->
                         val checked = hero.key in selectedKeys
                         val mainName = hero.localizedName(lang)
@@ -896,7 +1100,8 @@ private fun RollbackHistoryDialog(
                     )
                 )
             } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.42f).dp.coerceIn(110.dp, 320.dp)
+                LazyColumn(modifier = Modifier.heightIn(max = maxListHeight)) {
                     items(sessions, key = { it.id }) { s ->
                         ListItem(
                             headlineContent = { Text(s.summary, style = MaterialTheme.typography.bodyMedium) },
@@ -1033,6 +1238,74 @@ private fun DetectedFilesStrip(targets: QuickModTargets, lang: AppLanguage) {
     }
 }
 
+@Composable
+private fun VibrantApplyButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val gradient = Brush.horizontalGradient(
+        if (enabled) {
+            listOf(Color(0xFF06B6D4), Color(0xFF6366F1), Color(0xFFEC4899))
+        } else {
+            listOf(
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+            )
+        }
+    )
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+            contentColor = Color.White,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        ),
+        contentPadding = PaddingValues(0.dp),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .background(gradient, shape = RoundedCornerShape(20.dp))
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(label, maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun VibrantGroupCard(
+    accentStart: Color,
+    accentEnd: Color,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, accentStart.copy(alpha = 0.42f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(Brush.horizontalGradient(listOf(accentStart, accentEnd)))
+            )
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                content = content
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeroesAndRoomCard(
@@ -1044,46 +1317,65 @@ private fun HeroesAndRoomCard(
     onUpdate: ((QuickModPlan) -> QuickModPlan) -> Unit,
     onOpenHeroPicker: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        bi("1. Tướng, Skin, Kỹ năng & Phòng khách", "1. Heroes, Skins, Skills & Living Room", lang),
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        bi("Tự động đồng bộ game.data ↔ playerprefs.xml", "Auto-synced game.data ↔ playerprefs.xml", lang),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                AssistChip(
-                    onClick = onOpenHeroPicker,
-                    enabled = enabled,
-                    leadingIcon = { Icon(Icons.Default.People, contentDescription = null) },
-                    label = {
-                        Text(
-                            if (plan.selectedHeroes.isEmpty()) {
-                                bi("Tất cả ($totalHeroesCount)", "All ($totalHeroesCount)", lang)
-                            } else {
-                                bi("Chọn lẻ (${plan.selectedHeroes.size})", "Picked (${plan.selectedHeroes.size})", lang)
-                            }
-                        )
-                    }
+    val accent = Color(0xFF06B6D4)
+    VibrantGroupCard(accentStart = accent, accentEnd = Color(0xFF3B82F6)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    bi("1. Tướng, Skin, Kỹ năng & Phòng khách", "1. Heroes, Skins, Skills & Living Room", lang),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = accent
+                )
+                Text(
+                    bi("Tự động đồng bộ game.data ↔ playerprefs.xml", "Auto-synced game.data ↔ playerprefs.xml", lang),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            AssistChip(
+                onClick = onOpenHeroPicker,
+                enabled = enabled,
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = accent.copy(alpha = 0.14f),
+                    labelColor = accent,
+                    leadingIconContentColor = accent
+                ),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                leadingIcon = { Icon(Icons.Default.People, contentDescription = null) },
+                label = {
+                    Text(
+                        if (plan.selectedHeroes.isEmpty()) {
+                            bi("Tất cả ($totalHeroesCount)", "All ($totalHeroesCount)", lang)
+                        } else {
+                            bi("Chọn lẻ (${plan.selectedHeroes.size})", "Picked (${plan.selectedHeroes.size})", lang)
+                        }
+                    )
+                }
+            )
+        }
             if (plan.selectedHeroes.isNotEmpty()) {
-                Text(
-                    text = bi(
-                        "🎯 Đang chọn lẻ ${plan.selectedHeroes.size} nhân vật: ${plan.selectedHeroes.take(5).joinToString(", ")}${if (plan.selectedHeroes.size > 5) "…" else ""}",
-                        "🎯 Targeting ${plan.selectedHeroes.size} selected hero(es): ${plan.selectedHeroes.take(5).joinToString(", ")}${if (plan.selectedHeroes.size > 5) "…" else ""}",
-                        lang
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(top = 2.dp)
-                )
+                ) {
+                    Icon(
+                        Icons.Default.People,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = bi(
+                            "Đang chọn lẻ ${plan.selectedHeroes.size} nhân vật: ${plan.selectedHeroes.take(5).joinToString(", ")}${if (plan.selectedHeroes.size > 5) "…" else ""}",
+                            "Targeting ${plan.selectedHeroes.size} selected hero(es): ${plan.selectedHeroes.take(5).joinToString(", ")}${if (plan.selectedHeroes.size > 5) "…" else ""}",
+                            lang
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(4.dp))
             val scopeSuffix = if (plan.selectedHeroes.isEmpty()) {
@@ -1120,16 +1412,16 @@ private fun HeroesAndRoomCard(
                 onUpdate { p -> p.copy(unlockSkins = it) }
             }
             if (plan.unlockSkins) {
-                CheckRow(
-                    bi("  ↳ Chỉ mở skin mua bằng Gems (No-IAP, bỏ qua skin nạp tiền)", "  ↳ Gem skins only (No-IAP, skip paid/negative skins)", lang),
+                SubCheckRow(
+                    bi("Chỉ mở skin mua bằng Gems (No-IAP, bỏ qua skin nạp tiền)", "Gem skins only (No-IAP, skip paid/negative skins)", lang),
                     plan.gemSkinsOnly,
                     enabled
                 ) {
                     onUpdate { p -> p.copy(gemSkinsOnly = it, skipRestrictedSkins = if (it) true else p.skipRestrictedSkins) }
                 }
                 if (!plan.gemSkinsOnly) {
-                    CheckRow(
-                        bi("  ↳ Chỉ mở skin cơ bản (bỏ qua slot 0 / ≤ -6)", "  ↳ Basic skins only (skip 0 / ≤ -6 slots)", lang),
+                    SubCheckRow(
+                        bi("Chỉ mở skin cơ bản (bỏ qua slot 0 / ≤ -6)", "Basic skins only (skip 0 / ≤ -6 slots)", lang),
                         plan.skipRestrictedSkins,
                         enabled
                     ) {
@@ -1149,7 +1441,6 @@ private fun HeroesAndRoomCard(
             CheckRow(bi("Nâng Max cấp 5 toàn bộ 5 đồ Phòng khách", "Max Level 5 All 5 Living Room Furniture", lang), plan.maxRoomObjects, enabled) {
                 onUpdate { p -> p.copy(maxRoomObjects = it) }
             }
-        }
     }
 }
 
@@ -1160,12 +1451,16 @@ private fun CurrenciesCard(
     lang: AppLanguage,
     onUpdate: ((QuickModPlan) -> QuickModPlan) -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                bi("2. Tiền tệ (tích ô nào mới sửa ô đó)", "2. Currencies (only checked fields are edited)", lang),
-                style = MaterialTheme.typography.titleSmall
-            )
+    val accent = Color(0xFFF59E0B)
+    VibrantGroupCard(accentStart = accent, accentEnd = Color(0xFFEA580C)) {
+        Text(
+            bi("2. Tiền tệ (tích ô nào mới sửa ô đó)", "2. Currencies (only checked fields are edited)", lang),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = accent
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CurrencyCheckRow(
                 label = bi("Đá quý (Gems)", "Gems", lang),
                 checked = plan.editGems,
@@ -1176,7 +1471,7 @@ private fun CurrenciesCard(
                 onValue = { v -> onUpdate { it.copy(gemsValue = v) } }
             )
             CurrencyCheckRow(
-                label = bi("Cá khô / Fish Chips (⚠ Rủi ro cao — tiền IAP)", "Fish Chips (⚠ High Risk — IAP Currency)", lang),
+                label = bi("Cá khô / Fish Chips (Rủi ro cao — tiền IAP)", "Fish Chips (High Risk — IAP Currency)", lang),
                 checked = plan.editFishChips,
                 value = plan.fishChipsValue,
                 maxValue = SoulKnightQuickPatchEngine.MAX_FISH_CHIPS,
@@ -1215,18 +1510,20 @@ private fun InventoryAndGearCard(
     lang: AppLanguage,
     onUpdate: ((QuickModPlan) -> QuickModPlan) -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                bi("3. Kho đồ, Bản vẽ, Trang sức & Vườn", "3. Inventory, Blueprints, Jewelry & Garden", lang),
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                bi("Tự sửa đúng tệp item_data theo UID & định dạng (.data.new / .data)", "Auto-targets UID item_data & format (.data.new / .data)", lang),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(4.dp))
+    val accent = Color(0xFF10B981)
+    VibrantGroupCard(accentStart = accent, accentEnd = Color(0xFF14B8A6)) {
+        Text(
+            bi("3. Kho đồ, Bản vẽ, Trang sức & Vườn", "3. Inventory, Blueprints, Jewelry & Garden", lang),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = accent
+        )
+        Text(
+            bi("Tự sửa đúng tệp item_data theo UID & định dạng (.data.new / .data)", "Auto-targets UID item_data & format (.data.new / .data)", lang),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(4.dp))
             CheckRow(
                 bi(
                     "Nạp Full ${counts.materials} Nguyên liệu, Mảnh phép, Mảnh skin, Cơ giáp & Băng nhạc (x${plan.materialQty})",
@@ -1295,7 +1592,6 @@ private fun InventoryAndGearCard(
             ) {
                 onUpdate { p -> p.copy(fullJewelry = it) }
             }
-        }
     }
 }
 
@@ -1309,18 +1605,20 @@ private fun WeaponsAndModesCard(
 ) {
     val forgeVi = String.format(Locale.GERMAN, "%,d", counts.forgeWeapons)
     val forgeEn = String.format(Locale.US, "%,d", counts.forgeWeapons)
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                bi("4. Màn chơi, Chế độ, Vũ khí & Mùa giải", "4. Stages, Modes, Weapons & Seasons", lang),
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                bi("Tự động mở khóa các màn/chế độ & vá từng file chuyên biệt đúng UID", "Auto-unlocks modes/stages & patches UID shard files", lang),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(4.dp))
+    val accent = Color(0xFFA855F7)
+    VibrantGroupCard(accentStart = accent, accentEnd = Color(0xFFEC4899)) {
+        Text(
+            bi("4. Màn chơi, Chế độ, Vũ khí & Mùa giải", "4. Stages, Modes, Weapons & Seasons", lang),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = accent
+        )
+        Text(
+            bi("Tự động mở khóa các màn/chế độ & vá từng file chuyên biệt đúng UID", "Auto-unlocks modes/stages & patches UID shard files", lang),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(4.dp))
             CheckRow(
                 bi(
                     "Mở Full Chế độ chơi, Sảnh & Độ khó (Badass, Boss Rush, Cội Nguồn, Ma Trận, Tier 1–3)",
@@ -1407,7 +1705,6 @@ private fun WeaponsAndModesCard(
             ) {
                 onUpdate { p -> p.copy(fullKillEffects = it) }
             }
-        }
     }
 }
 
@@ -1431,6 +1728,46 @@ private fun CheckRow(
 }
 
 @Composable
+private fun SubCheckRow(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(start = 16.dp, top = 2.dp, bottom = 2.dp)
+    ) {
+        Icon(
+            Icons.Default.SubdirectoryArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
+        Checkbox(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun SectionHeaderRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, color = tint)
+    }
+}
+
+@Composable
 private fun CurrencyCheckRow(
     label: String,
     checked: Boolean,
@@ -1441,8 +1778,10 @@ private fun CurrencyCheckRow(
     onValue: (Long) -> Unit
 ) {
     var text by remember(value) { mutableStateOf(value.toString()) }
+    val fieldWidth = if (LocalConfiguration.current.screenWidthDp < 400) 116.dp else 135.dp
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Checkbox(checked = checked, onCheckedChange = onChecked, enabled = enabled)
@@ -1467,7 +1806,7 @@ private fun CurrencyCheckRow(
             enabled = enabled && checked,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.width(135.dp)
+            modifier = Modifier.width(fieldWidth)
         )
     }
 }
@@ -1509,14 +1848,32 @@ private fun CloudSafetyAuditCard(plan: QuickModPlan, lang: AppLanguage) {
                 )
             }
             report.highRiskWarnings.forEach { w ->
-                Text("⛔ $w", style = MaterialTheme.typography.bodySmall, color = contentColor)
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.Error, contentDescription = null, tint = contentColor, modifier = Modifier.padding(top = 2.dp).size(15.dp))
+                    Text(w, style = MaterialTheme.typography.bodySmall, color = contentColor)
+                }
             }
             report.mediumWarnings.forEach { w ->
-                Text("⚠ $w", style = MaterialTheme.typography.bodySmall, color = contentColor)
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = contentColor, modifier = Modifier.padding(top = 2.dp).size(15.dp))
+                    Text(w, style = MaterialTheme.typography.bodySmall, color = contentColor)
+                }
             }
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             report.protections.forEach { p ->
-                Text("✓ $p", style = MaterialTheme.typography.labelSmall, color = contentColor)
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = contentColor, modifier = Modifier.padding(top = 1.dp).size(14.dp))
+                    Text(p, style = MaterialTheme.typography.labelSmall, color = contentColor)
+                }
             }
         }
     }

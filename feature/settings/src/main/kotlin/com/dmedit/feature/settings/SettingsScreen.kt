@@ -2,7 +2,10 @@ package com.dmedit.feature.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,15 +15,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -42,8 +54,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,16 +94,41 @@ fun SettingsScreen(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            bi("Cài đặt & Chẩn đoán hệ thống (npdmVNEditor)", "Settings & System Diagnostics (npdmVNEditor)", lang),
-            style = MaterialTheme.typography.titleMedium
-        )
+        // Vibrant Rose-Purple-Blue Header Banner
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFFDB2777), Color(0xFF7C3AED), Color(0xFF0284C7))
+                    )
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Text(
+                bi("Cài đặt & Chẩn đoán hệ thống (npdmVNEditor)", "Settings & System Diagnostics (npdmVNEditor)", lang),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
 
         state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.statusMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
-        // 0. Language Selector (VI / EN)
-        Card(modifier = Modifier.fillMaxWidth()) {
+        // 0. Language & Theme Selector (Violet-Pink Accent)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            border = BorderStroke(1.dp, Color(0xFFD946EF).copy(alpha = 0.42f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFEC4899), Color(0xFF8B5CF6), Color(0xFF06B6D4))))
+            )
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Default.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -102,11 +143,49 @@ fun SettingsScreen(
                         )
                     }
                 }
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(bi("Giao diện (Sáng / Tối)", "Appearance (Light / Dark)", lang), style = MaterialTheme.typography.titleSmall)
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = state.settings.darkThemeMode == "system",
+                        onClick = { viewModel.setDarkThemeMode("system") },
+                        leadingIcon = { Icon(Icons.Default.BrightnessAuto, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text(bi("Theo hệ thống", "System", lang)) }
+                    )
+                    FilterChip(
+                        selected = state.settings.darkThemeMode == "light",
+                        onClick = { viewModel.setDarkThemeMode("light") },
+                        leadingIcon = { Icon(Icons.Default.LightMode, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text(bi("Sáng", "Light", lang)) }
+                    )
+                    FilterChip(
+                        selected = state.settings.darkThemeMode == "dark",
+                        onClick = { viewModel.setDarkThemeMode("dark") },
+                        leadingIcon = { Icon(Icons.Default.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text(bi("Tối", "Dark", lang)) }
+                    )
+                }
             }
         }
 
-        // 1. Environment & Root Diagnostics
-        Card(modifier = Modifier.fillMaxWidth()) {
+        // 1. Environment & Root Diagnostics (Cyan-Emerald Accent)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            border = BorderStroke(1.dp, Color(0xFF06B6D4).copy(alpha = 0.42f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF06B6D4), Color(0xFF10B981))))
+            )
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -120,7 +199,7 @@ fun SettingsScreen(
                 }
                 val info = state.rootInfo
                 Text(
-                    bi("Phiên bản ứng dụng: npdmVNEditor v1.3.1 (Soul Knight 8.8.1)", "App Version: npdmVNEditor v1.3.1 (Soul Knight 8.8.1)", lang),
+                    bi("Phiên bản ứng dụng: npdmVNEditor v1.3.2 (Soul Knight 8.8.1)", "App Version: npdmVNEditor v1.3.2 (Soul Knight 8.8.1)", lang),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -166,8 +245,18 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Editor & Safety Preferences
-        Card(modifier = Modifier.fillMaxWidth()) {
+        // 2. Editor & Safety Preferences (Blue-Indigo Accent)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            border = BorderStroke(1.dp, Color(0xFF6366F1).copy(alpha = 0.42f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF3B82F6), Color(0xFF6366F1))))
+            )
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(bi("An toàn & Trình chỉnh sửa", "Safety & Editor Preferences", lang), style = MaterialTheme.typography.titleSmall)
                 SettingSwitchRow(
@@ -222,11 +311,15 @@ fun SettingsScreen(
         // 4. Game Profile Manager
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text(
                         bi("Game Profiles đã nạp (${state.profiles.size})", "Loaded Game Profiles (${state.profiles.size})", lang),
                         style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
                     OutlinedButton(onClick = { profilePicker.launch(arrayOf("application/json", "application/zip", "*/*")) }) {
                         Icon(Icons.Default.Add, contentDescription = null)
@@ -244,8 +337,18 @@ fun SettingsScreen(
             }
         }
 
-        // 4.5 Dynamic Soul Knight Preset Updater (8.9 / 9.0+ ready without rebuilding APK)
-        Card(modifier = Modifier.fillMaxWidth()) {
+        // 4.5 Dynamic Soul Knight Preset Updater (Amber-Orange Accent)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.42f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFF59E0B), Color(0xFFEA580C))))
+            )
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     bi("Cập nhật Preset Soul Knight (không cần build lại APK)", "Soul Knight Preset Updater (no APK rebuild needed)", lang),
@@ -338,11 +441,14 @@ fun SettingsScreen(
                     )
                 }
                 HorizontalDivider()
-                Text(
-                    bi("🛡️ Cam kết từ tác giả:", "🛡️ Author Commitment:", lang),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    Text(
+                        bi("Cam kết từ tác giả:", "Author Commitment:", lang),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
                 Text(
                     bi(
                         "• Phần mềm sạch 100%, KHÔNG chứa mã độc, virus, phần mềm gián điệp hay quảng cáo.\n" +
@@ -356,11 +462,14 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
-                Text(
-                    bi("⚠️ Lưu ý an toàn nhanh:", "⚠️ Quick Safety Tips:", lang),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp))
+                    Text(
+                        bi("Lưu ý an toàn nhanh:", "Quick Safety Tips:", lang),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
                 Text(
                     bi(
                         "• Luôn sửa qua tab 'Sửa Nhanh' (tự khóa đúng UID) — tránh sửa các file báo đỏ 'DATA MẶC ĐỊNH'.\n" +
@@ -372,11 +481,14 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
-                Text(
-                    bi("⚖️ Miễn trừ trách nhiệm:", "⚖️ Disclaimer:", lang),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.error
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.Gavel, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                    Text(
+                        bi("Miễn trừ trách nhiệm:", "Disclaimer:", lang),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 Text(
                     bi(
                         "• Tác giả (Nguyễn Phan Đức Mạnh) KHÔNG chịu bất kỳ trách nhiệm nào nếu người dùng sử dụng phần mềm dẫn đến bị khóa/ban tài khoản, mất dữ liệu hoặc sự cố từ nhà phát hành game.\n" +
@@ -388,11 +500,14 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
-                Text(
-                    bi("📜 Giấy phép PolyForm Noncommercial 1.0.0 (Ghi công — Phi thương mại):", "📜 PolyForm Noncommercial 1.0.0 License:", lang),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    Text(
+                        bi("Giấy phép PolyForm Noncommercial 1.0.0 (Ghi công — Phi thương mại):", "PolyForm Noncommercial 1.0.0 License:", lang),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Text(
                     bi(
                         "• © 2026 Nguyễn Phan Đức Mạnh — Được phép sửa đổi/build lại với điều kiện giữ nguyên ghi công tác giả gốc (LICENSE & NOTICE) và KHÔNG sử dụng cho mục đích thương mại (cấm bán lại, cấm chèn quảng cáo kiếm tiền).\n" +

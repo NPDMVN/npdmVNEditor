@@ -408,6 +408,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             !packageOverride.isNullOrBlank() -> packageOverride
             else -> profile.packages.firstOrNull { it in installed } ?: profile.packages.firstOrNull().orEmpty()
         }
+
         val filesDir = rootBackend.resolveGameFilesDir(rootInfo.activeUserId, pkg, profile)
         val entries = rootBackend.listDirectory(filesDir, profile).getOrDefault(emptyList())
         val fileNames = entries.filter { !it.stat.isDirectory }.map { it.name }.toSet()
@@ -507,7 +508,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                         logStep("✓ Đã tạo bản sao lưu an toàn: ${File(path).name}")
                     }
                     .onFailure { err ->
-                        logStep("⚠ Bỏ qua auto-backup .skdb (${err.message}) — vẫn tạo rollback từng tệp")
+                        logStep("[!] Bỏ qua auto-backup .skdb (${err.message}) — vẫn tạo rollback từng tệp")
                     }
             }
 
@@ -520,7 +521,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             if (plan.touchesGameData) {
                 val gamePath = t.gameFile
                 if (gamePath == null) {
-                    logStep("⚠ Bỏ qua game.data (không tìm thấy tệp)")
+                    logStep("[!] Bỏ qua game.data (không tìm thấy tệp)")
                 } else {
                     logStep("Đang xử lý game.data (kiểm tra tính toàn vẹn Cloud)...")
                     val raw = rootBackend.readBytes(gamePath).getOrThrow()
@@ -719,7 +720,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             if (plan.touchesItemData) {
                 val itemPath = t.itemFile
                 if (itemPath == null) {
-                    logStep("⚠ Bỏ qua item_data (chưa tìm thấy tệp cho UID này)")
+                    logStep("[!] Bỏ qua item_data (chưa tìm thấy tệp cho UID này)")
                 } else {
                     val fileName = File(itemPath).name
                     val isModern = isModernPath(itemPath)
@@ -852,7 +853,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             if (plan.fullWeaponEvolutions) {
                 val wePath = t.weaponEvolutionFile
                 if (wePath == null) {
-                    logStep("⚠ Bỏ qua weapon_evolution_data (chưa có tệp)")
+                    logStep("[!] Bỏ qua weapon_evolution_data (chưa có tệp)")
                 } else {
                     val fileName = File(wePath).name
                     val codec = if (isModernPath(wePath)) "sk_aes_v2" else "sk_des_default"
@@ -877,7 +878,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             if (plan.touchesStatisticData) {
                 val statPath = t.statisticFile
                 if (statPath == null) {
-                    logStep("⚠ Bỏ qua statistic (chưa có tệp)")
+                    logStep("[!] Bỏ qua statistic (chưa có tệp)")
                 } else {
                     val fileName = File(statPath).name
                     val codec = if (isModernPath(statPath)) "sk_aes_v2" else "sk_des_statistic"
@@ -1015,7 +1016,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             if (plan.touchesSeasonData) {
                 val seasonPath = t.seasonFile
                 if (seasonPath == null) {
-                    logStep("⚠ Bỏ qua season_data (chưa có tệp)")
+                    logStep("[!] Bỏ qua season_data (chưa có tệp)")
                 } else {
                     val fileName = File(seasonPath).name
                     val isModern = isModernPath(seasonPath)
@@ -1084,7 +1085,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                 } else null
 
                 if (escPath == null) {
-                    logStep("⚠ Bỏ qua escape_season_data (chưa có tệp — bật 'Tự tạo file chế độ' hoặc vào Đảo Điên 1 lần)")
+                    logStep("[!] Bỏ qua escape_season_data (chưa có tệp — bật 'Tự tạo file chế độ' hoặc vào Đảo Điên 1 lần)")
                 } else {
                     val fileName = File(escPath).name
                     val codec = if (isModernPath(escPath)) "sk_aes_v2" else "sk_des_default"
@@ -1206,7 +1207,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                 } else null
 
                 if (monsPath == null) {
-                    logStep("⚠ Bỏ qua monsrise_data (chưa có tệp — bật 'Tự tạo file chế độ' hoặc vào Đấu trường Quái vật 1 lần)")
+                    logStep("[!] Bỏ qua monsrise_data (chưa có tệp — bật 'Tự tạo file chế độ' hoặc vào Đấu trường Quái vật 1 lần)")
                 } else {
                     val fileName = File(monsPath).name
                     val codec = if (isModernPath(monsPath)) "sk_aes_v2" else "sk_des_default"
@@ -1269,7 +1270,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                 } else null
 
                 if (miscPath == null) {
-                    logStep("⚠ Bỏ qua misc_data (chưa có tệp)")
+                    logStep("[!] Bỏ qua misc_data (chưa có tệp)")
                 } else {
                     val fileName = File(miscPath).name
                     val codec = if (isModernPath(miscPath)) "sk_aes_v2" else "sk_des_default"
@@ -1321,7 +1322,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                 )
             } else null
 
-            logStep("🎉 Hoàn tất! Đã cập nhật, kiểm chứng giải mã ngược & xác thực byte cho $updatedCount tệp.")
+            logStep("✓ Hoàn tất! Đã cập nhật, kiểm chứng giải mã ngược & xác thực byte cho $updatedCount tệp.")
             QuickModApplyResult(
                 updatedFilesCount = updatedCount,
                 logs = logs,
@@ -1557,7 +1558,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
 
     private fun resolveAppVersionName(): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.3.1"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.3.2"
 
     private fun computePresetCounts(presets: Map<String, JsonElement>): PresetCounts {
         fun objSize(key: String, fallback: Int): Int = (presets[key] as? JsonObject)?.size ?: fallback

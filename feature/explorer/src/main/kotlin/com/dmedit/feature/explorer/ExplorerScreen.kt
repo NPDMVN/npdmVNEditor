@@ -1,5 +1,6 @@
 package com.dmedit.feature.explorer
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,11 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Code
@@ -54,6 +58,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +71,7 @@ import com.dmedit.core.model.SaveFileEntry
 import com.dmedit.core.shell.AppLanguage
 import com.dmedit.core.shell.AppLocaleHolder
 import com.dmedit.core.shell.bi
+import java.util.Locale
 
 @Composable
 fun ExplorerScreen(
@@ -77,68 +86,128 @@ fun ExplorerScreen(
     var deleteTarget by remember { mutableStateOf<SaveFileEntry?>(null) }
     var defaultShardWarningTarget by remember { mutableStateOf<SaveFileEntry?>(null) }
 
+    val config = LocalConfiguration.current
+    val isCompactWidth = config.screenWidthDp < 560
+
     val detectedUidList = remember(state.entries) {
         state.entries
             .filter { !it.stat.isDirectory }
-            .mapNotNull { UID_SHARD_REGEX.matchEntire(it.name)?.groupValues?.getOrNull(1) }
+            .mapNotNull { extractUidFromShardName(it.name) }
             .distinct()
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-        // Header Row: Profile Picker + Quick Actions
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box {
-                AssistChip(
-                    onClick = { showProfileMenu = true },
-                    label = {
-                        Text(
-                            text = state.activeBundle?.profile?.displayName ?: bi("Chọn Game Profile", "Select Game Profile", lang),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Default.SportsEsports, contentDescription = null) }
-                )
-                DropdownMenu(
-                    expanded = showProfileMenu,
-                    onDismissRequest = { showProfileMenu = false }
-                ) {
-                    state.profiles.forEach { bundle ->
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(bundle.profile.displayName)
-                                    Text(
-                                        text = bundle.profile.packages.firstOrNull() ?: bi("Đa game Unity", "Multi-Unity Game", lang),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+        // Responsive Header: 1 row on wide screens, 2 clean rows on compact portrait phones
+        if (isCompactWidth) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    AssistChip(
+                        onClick = { showProfileMenu = true },
+                        label = {
+                            Text(
+                                text = state.activeBundle?.profile?.displayName ?: bi("Chọn Game Profile", "Select Game Profile", lang),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Default.SportsEsports, contentDescription = null) }
+                    )
+                    DropdownMenu(
+                        expanded = showProfileMenu,
+                        onDismissRequest = { showProfileMenu = false }
+                    ) {
+                        state.profiles.forEach { bundle ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(bundle.profile.displayName)
+                                        Text(
+                                            text = bundle.profile.packages.firstOrNull() ?: bi("Đa game Unity", "Multi-Unity Game", lang),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    viewModel.selectProfile(bundle)
                                 }
-                            },
-                            onClick = {
-                                showProfileMenu = false
-                                viewModel.selectProfile(bundle)
-                            }
-                        )
+                            )
+                        }
                     }
                 }
+                IconButton(onClick = { viewModel.refreshAll(forceReprobe = true) }) {
+                    Icon(Icons.Default.Refresh, contentDescription = bi("Làm mới", "Refresh", lang))
+                }
             }
-
+            Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = viewModel::updateSearchQuery,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 placeholder = { Text(bi("Tìm tệp save...", "Search save files...", lang)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
             )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box {
+                    AssistChip(
+                        onClick = { showProfileMenu = true },
+                        label = {
+                            Text(
+                                text = state.activeBundle?.profile?.displayName ?: bi("Chọn Game Profile", "Select Game Profile", lang),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Default.SportsEsports, contentDescription = null) }
+                    )
+                    DropdownMenu(
+                        expanded = showProfileMenu,
+                        onDismissRequest = { showProfileMenu = false }
+                    ) {
+                        state.profiles.forEach { bundle ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(bundle.profile.displayName)
+                                        Text(
+                                            text = bundle.profile.packages.firstOrNull() ?: bi("Đa game Unity", "Multi-Unity Game", lang),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    viewModel.selectProfile(bundle)
+                                }
+                            )
+                        }
+                    }
+                }
 
-            IconButton(onClick = { viewModel.refreshAll(forceReprobe = true) }) {
-                Icon(Icons.Default.Refresh, contentDescription = bi("Làm mới", "Refresh", lang))
+                OutlinedTextField(
+                    value = state.searchQuery,
+                    onValueChange = viewModel::updateSearchQuery,
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { Text(bi("Tìm tệp save...", "Search save files...", lang)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
+                )
+
+                IconButton(onClick = { viewModel.refreshAll(forceReprobe = true) }) {
+                    Icon(Icons.Default.Refresh, contentDescription = bi("Làm mới", "Refresh", lang))
+                }
             }
         }
 
@@ -217,31 +286,52 @@ fun ExplorerScreen(
             }
         }
 
-        // Current Path Breadcrumb
+        // Current Path Breadcrumb with Vibrant Violet-Cyan Accent Bar
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                IconButton(onClick = viewModel::navigateUp) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Thư mục cha")
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF9333EA), Color(0xFF6366F1), Color(0xFF06B6D4))
+                            )
+                        )
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    IconButton(onClick = viewModel::navigateUp) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            tint = Color(0xFF9333EA),
+                            contentDescription = bi("Thư mục cha", "Parent folder", lang)
+                        )
+                    }
+                    Text(
+                        text = state.currentDirPath.ifBlank { "/" },
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (!isCompactWidth) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${state.rootInfo.emulatorType.displayName} • ${state.rootInfo.kernelArch}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                Text(
-                    text = state.currentDirPath.ifBlank { "/" },
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "${state.rootInfo.emulatorType.displayName} • ${state.rootInfo.kernelArch}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
             }
         }
 
@@ -405,7 +495,8 @@ fun ExplorerScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    LazyColumn(modifier = Modifier.height(240.dp)) {
+                    val maxPkgHeight = (LocalConfiguration.current.screenHeightDp * 0.40f).dp.coerceIn(110.dp, 240.dp)
+                    LazyColumn(modifier = Modifier.heightIn(max = maxPkgHeight)) {
                         items(filteredPkgs, key = { it }) { pkg ->
                             ListItem(
                                 modifier = Modifier.clickable {
@@ -439,25 +530,37 @@ private fun FileEntryRow(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
+    val iconAccent = when {
+        entry.stat.isDirectory -> Color(0xFFF59E0B)
+        isDefaultShadowShard -> Color(0xFFF43F5E)
+        entry.codecId != "plain" -> Color(0xFF06B6D4)
+        entry.format.name == "XML" || entry.format.name == "JSON" -> Color(0xFFA855F7)
+        else -> Color(0xFF10B981)
+    }
+
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
-            Icon(
-                imageVector = when {
-                    entry.stat.isDirectory -> Icons.Default.Folder
-                    isDefaultShadowShard -> Icons.Default.Warning
-                    entry.codecId != "plain" -> Icons.Default.Lock
-                    entry.format.name == "JSON" || entry.format.name == "XML" -> Icons.Default.Code
-                    else -> Icons.Default.Description
-                },
-                contentDescription = null,
-                tint = when {
-                    entry.stat.isDirectory -> MaterialTheme.colorScheme.primary
-                    isDefaultShadowShard -> MaterialTheme.colorScheme.error
-                    entry.codecId != "plain" -> MaterialTheme.colorScheme.tertiary
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(iconAccent.copy(alpha = 0.16f))
+            ) {
+                Icon(
+                    imageVector = when {
+                        entry.stat.isDirectory -> Icons.Default.Folder
+                        isDefaultShadowShard -> Icons.Default.Warning
+                        entry.codecId != "plain" -> Icons.Default.Lock
+                        entry.format.name == "JSON" || entry.format.name == "XML" -> Icons.Default.Code
+                        else -> Icons.Default.Description
+                    },
+                    contentDescription = null,
+                    tint = iconAccent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         },
         headlineContent = {
             Text(
@@ -470,7 +573,7 @@ private fun FileEntryRow(
         supportingContent = {
             val meta = buildString {
                 if (isDefaultShadowShard) {
-                    append(bi("⚠ DATA MẶC ĐỊNH (không UID — tránh sửa!) • ", "⚠ DEFAULT DATA (no UID — avoid editing!) • ", lang))
+                    append(bi("DATA MẶC ĐỊNH (không UID — tránh sửa!) • ", "DEFAULT DATA (no UID — avoid editing!) • ", lang))
                 }
                 if (entry.stat.isDirectory) {
                     append(bi("Thư mục", "Folder", lang))
@@ -512,7 +615,13 @@ private fun FileEntryRow(
 }
 
 private val UID_SHARD_REGEX =
-    Regex("^[a-z0-9_]+_([0-9]+|[0-9a-f]{16})_\\.data(?:\\.(?:new|rij))?$", RegexOption.IGNORE_CASE)
+    Regex("^[a-z0-9_]+_([0-9]+|[0-9a-z][0-9a-z-]{5,63})_\\.data(?:\\.(?:new|rij))?$", RegexOption.IGNORE_CASE)
+
+private fun extractUidFromShardName(fileName: String): String? {
+    val uid = UID_SHARD_REGEX.matchEntire(fileName)?.groupValues?.getOrNull(1) ?: return null
+    if (uid.equals("LOCAL", ignoreCase = true) || uid.none { it.isDigit() }) return null
+    return uid
+}
 
 private val DEFAULT_NO_UID_SHARD_REGEX = Regex(
     "^(?:(?:item_data|season_data|escape_season_data|escape_run_save|statistic|weapon_evolution_data|misc_data|monsrise_data|bp_data|task|pvp_data|setting|mall_reload_data)\\.data(?:\\.(?:new|rij))?|[a-z0-9_]+_LOCAL\\.data(?:\\.(?:new|rij))?)$",
@@ -525,5 +634,5 @@ private fun isDefaultNoUidSoulKnightShard(fileName: String): Boolean =
 private fun formatFileSize(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"
     bytes < 1024 * 1024 -> "${bytes / 1024} KB"
-    else -> String.format("%.2f MB", bytes / (1024.0 * 1024.0))
+    else -> String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
 }

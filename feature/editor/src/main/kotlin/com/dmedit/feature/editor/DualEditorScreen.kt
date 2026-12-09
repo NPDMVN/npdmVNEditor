@@ -2,16 +2,23 @@ package com.dmedit.feature.editor
 
 import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +31,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
@@ -32,6 +40,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,12 +66,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,7 +91,7 @@ import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.EditorSearcher
 import io.github.rosemoe.sora.widget.schemes.SchemeDarcula
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DualEditorScreen(
     filePath: String,
@@ -92,8 +105,11 @@ fun DualEditorScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lang by AppLocaleHolder.language.collectAsStateWithLifecycle()
+    val config = LocalConfiguration.current
+    val compactTopBar = !isWideScreen || config.screenWidthDp < 680
     var soraRef by remember { mutableStateOf<CodeEditor?>(null) }
     var showUnsavedExitDialog by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
 
     val handleBackNavigation: () -> Unit = {
         if (state.isDirty && !state.isSaving) {
@@ -105,6 +121,13 @@ fun DualEditorScreen(
 
     BackHandler(enabled = state.isDirty && !state.isSaving) {
         showUnsavedExitDialog = true
+    }
+
+    // Automatically fall back from Split mode when rotating from landscape to narrow portrait
+    LaunchedEffect(isWideScreen, state.displayMode) {
+        if (!isWideScreen && state.displayMode == EditorDisplayMode.SPLIT) {
+            viewModel.setDisplayMode(EditorDisplayMode.VISUAL)
+        }
     }
 
     LaunchedEffect(filePath, profileId, archivePath, archiveEntryPath) {
@@ -119,6 +142,7 @@ fun DualEditorScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         modifier = Modifier.onPreviewKeyEvent { keyEvent ->
             if (keyEvent.type == KeyEventType.KeyDown && keyEvent.isCtrlPressed) {
                 when (keyEvent.key) {
@@ -133,36 +157,160 @@ fun DualEditorScreen(
             }
         },
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = handleBackNavigation) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = bi("Quay lại", "Back", lang))
-                    }
-                },
-                title = {
-                    Column {
-                        Text(
-                            text = (if (state.isDirty) "• " else "") + state.fileName,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "${state.codecId.uppercase()} • ${state.format.name}" +
-                                (if (state.archivePath != null) bi(" • Trong .skdb", " • Inside .skdb", lang) else ""),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                actions = {
-                    if (state.format == DataFormat.JSON) {
-                        val modes = if (isWideScreen) {
-                            listOf(EditorDisplayMode.VISUAL, EditorDisplayMode.SPLIT, EditorDisplayMode.RAW)
-                        } else {
-                            listOf(EditorDisplayMode.VISUAL, EditorDisplayMode.RAW)
+            Column {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = handleBackNavigation) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = bi("Quay lại", "Back", lang))
                         }
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.padding(end = 6.dp)) {
+                    },
+                    title = {
+                        Column {
+                            Text(
+                                text = (if (state.isDirty) "• " else "") + state.fileName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "${state.codecId.uppercase()} • ${state.format.name}" +
+                                    (if (state.archivePath != null) bi(" • Trong .skdb", " • Inside .skdb", lang) else ""),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    actions = {
+                        if (!compactTopBar) {
+                            if (state.format == DataFormat.JSON) {
+                                val modes = listOf(EditorDisplayMode.VISUAL, EditorDisplayMode.SPLIT, EditorDisplayMode.RAW)
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.padding(end = 6.dp)) {
+                                    modes.forEachIndexed { index, mode ->
+                                        SegmentedButton(
+                                            selected = state.displayMode == mode,
+                                            onClick = { viewModel.setDisplayMode(mode) },
+                                            shape = SegmentedButtonDefaults.itemShape(index, modes.size)
+                                        ) {
+                                            Text(
+                                                text = when (mode) {
+                                                    EditorDisplayMode.VISUAL -> "Visual"
+                                                    EditorDisplayMode.SPLIT -> bi("2 khung", "Split", lang)
+                                                    EditorDisplayMode.RAW -> "Raw"
+                                                },
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            IconButton(onClick = viewModel::undo, enabled = state.canUndo && !state.isSaving) {
+                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = bi("Hoàn tác (Ctrl+Z)", "Undo (Ctrl+Z)", lang))
+                            }
+                            IconButton(onClick = viewModel::redo, enabled = state.canRedo && !state.isSaving) {
+                                Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = bi("Làm lại (Ctrl+Y)", "Redo (Ctrl+Y)", lang))
+                            }
+                            IconButton(onClick = viewModel::toggleFindReplace) {
+                                Icon(Icons.Default.Search, contentDescription = bi("Tìm & thay thế (Ctrl+F)", "Find & Replace (Ctrl+F)", lang))
+                            }
+                            if (state.format == DataFormat.JSON) {
+                                IconButton(onClick = viewModel::beautifyJson, enabled = !state.isSaving) {
+                                    Icon(Icons.Default.AutoFixHigh, contentDescription = bi("Định dạng JSON", "Format JSON", lang))
+                                }
+                            }
+                            IconButton(onClick = viewModel::reloadFromDisk, enabled = !state.isLoading && !state.isSaving) {
+                                Icon(Icons.Default.Refresh, contentDescription = bi("Tải lại từ đĩa", "Reload from disk", lang))
+                            }
+                            if (state.lastRollbackPath != null) {
+                                IconButton(onClick = viewModel::rollbackLastSave, enabled = !state.isSaving) {
+                                    Icon(Icons.Default.History, contentDescription = bi("Khôi phục bản gốc", "Rollback original", lang))
+                                }
+                            }
+                            IconButton(onClick = viewModel::requestSave, enabled = !state.isSaving && !state.isLoading) {
+                                Icon(
+                                    imageVector = Icons.Default.Save,
+                                    contentDescription = bi("Lưu (Ctrl+S)", "Save (Ctrl+S)", lang),
+                                    tint = if (state.isDirty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        } else {
+                            // Compact portrait TopAppBar: Undo + Save + Overflow Menu so filename is never crushed!
+                            IconButton(onClick = viewModel::undo, enabled = state.canUndo && !state.isSaving) {
+                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = bi("Hoàn tác", "Undo", lang))
+                            }
+                            IconButton(onClick = viewModel::requestSave, enabled = !state.isSaving && !state.isLoading) {
+                                Icon(
+                                    imageVector = Icons.Default.Save,
+                                    contentDescription = bi("Lưu", "Save", lang),
+                                    tint = if (state.isDirty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Box {
+                                IconButton(onClick = { showOverflowMenu = true }) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = bi("Thêm công cụ", "More tools", lang))
+                                }
+                                DropdownMenu(
+                                    expanded = showOverflowMenu,
+                                    onDismissRequest = { showOverflowMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(bi("Làm lại (Redo)", "Redo", lang)) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = null) },
+                                        enabled = state.canRedo && !state.isSaving,
+                                        onClick = { showOverflowMenu = false; viewModel.redo() }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(bi("Tìm & thay thế", "Find & Replace", lang)) },
+                                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            if (state.displayMode == EditorDisplayMode.VISUAL) {
+                                                viewModel.setDisplayMode(EditorDisplayMode.RAW)
+                                            }
+                                            viewModel.toggleFindReplace()
+                                        }
+                                    )
+                                    if (state.format == DataFormat.JSON) {
+                                        DropdownMenuItem(
+                                            text = { Text(bi("Định dạng JSON đẹp", "Format JSON", lang)) },
+                                            leadingIcon = { Icon(Icons.Default.AutoFixHigh, contentDescription = null) },
+                                            enabled = !state.isSaving,
+                                            onClick = { showOverflowMenu = false; viewModel.beautifyJson() }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(bi("Tải lại từ đĩa", "Reload from disk", lang)) },
+                                        leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
+                                        enabled = !state.isLoading && !state.isSaving,
+                                        onClick = { showOverflowMenu = false; viewModel.reloadFromDisk() }
+                                    )
+                                    if (state.lastRollbackPath != null) {
+                                        DropdownMenuItem(
+                                            text = { Text(bi("Khôi phục bản gốc", "Rollback original", lang)) },
+                                            leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
+                                            enabled = !state.isSaving,
+                                            onClick = { showOverflowMenu = false; viewModel.rollbackLastSave() }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                )
+                if (compactTopBar && state.format == DataFormat.JSON) {
+                    val modes = if (isWideScreen) {
+                        listOf(EditorDisplayMode.VISUAL, EditorDisplayMode.SPLIT, EditorDisplayMode.RAW)
+                    } else {
+                        listOf(EditorDisplayMode.VISUAL, EditorDisplayMode.RAW)
+                    }
+                    Surface(tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
                             modes.forEachIndexed { index, mode ->
                                 SegmentedButton(
                                     selected = state.displayMode == mode,
@@ -182,47 +330,29 @@ fun DualEditorScreen(
                             }
                         }
                     }
-
-                    IconButton(onClick = viewModel::undo, enabled = state.canUndo && !state.isSaving) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = bi("Hoàn tác (Ctrl+Z)", "Undo (Ctrl+Z)", lang))
-                    }
-                    IconButton(onClick = viewModel::redo, enabled = state.canRedo && !state.isSaving) {
-                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = bi("Làm lại (Ctrl+Y)", "Redo (Ctrl+Y)", lang))
-                    }
-                    IconButton(onClick = viewModel::toggleFindReplace) {
-                        Icon(Icons.Default.Search, contentDescription = bi("Tìm & thay thế (Ctrl+F)", "Find & Replace (Ctrl+F)", lang))
-                    }
-                    if (state.format == DataFormat.JSON) {
-                        IconButton(onClick = viewModel::beautifyJson, enabled = !state.isSaving) {
-                            Icon(Icons.Default.AutoFixHigh, contentDescription = bi("Định dạng JSON", "Format JSON", lang))
-                        }
-                    }
-                    IconButton(onClick = viewModel::reloadFromDisk, enabled = !state.isLoading && !state.isSaving) {
-                        Icon(Icons.Default.Refresh, contentDescription = bi("Tải lại từ đĩa", "Reload from disk", lang))
-                    }
-                    if (state.lastRollbackPath != null) {
-                        IconButton(onClick = viewModel::rollbackLastSave, enabled = !state.isSaving) {
-                            Icon(Icons.Default.History, contentDescription = bi("Khôi phục bản gốc", "Rollback original", lang))
-                        }
-                    }
-                    IconButton(onClick = viewModel::requestSave, enabled = !state.isSaving && !state.isLoading) {
-                        Icon(
-                            imageVector = Icons.Default.Save,
-                            contentDescription = bi("Lưu (Ctrl+S)", "Save (Ctrl+S)", lang),
-                            tint = if (state.isDirty) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
-                    }
                 }
-            )
+            }
         }
     ) { innerPadding ->
-        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding).imePadding()) {
             if (state.isSaving || state.isRepairingFormat) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color(0xFF06B6D4),
+                                    Color(0xFF6366F1),
+                                    Color(0xFFD946EF),
+                                    Color(0xFFF59E0B)
+                                )
+                            )
+                        )
+                )
             }
 
             state.errorMessage?.let { err ->
@@ -425,7 +555,8 @@ fun DualEditorScreen(
                         )
                     )
                 } else {
-                    LazyColumn(modifier = Modifier.height(260.dp)) {
+                    val maxDiffHeight = (LocalConfiguration.current.screenHeightDp * 0.42f).dp.coerceIn(110.dp, 260.dp)
+                    LazyColumn(modifier = Modifier.heightIn(max = maxDiffHeight)) {
                         items(visibleDiffs) { diff ->
                             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                                 Text(
@@ -433,9 +564,9 @@ fun DualEditorScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontFamily = FontFamily.Monospace,
                                     color = when (diff.changeType) {
-                                        ChangeType.ADDED -> MaterialTheme.colorScheme.primary
-                                        ChangeType.REMOVED -> MaterialTheme.colorScheme.error
-                                        ChangeType.MODIFIED -> MaterialTheme.colorScheme.tertiary
+                                        ChangeType.ADDED -> Color(0xFF10B981)
+                                        ChangeType.REMOVED -> Color(0xFFF43F5E)
+                                        ChangeType.MODIFIED -> Color(0xFFF59E0B)
                                     }
                                 )
                                 diff.oldValue?.let {
@@ -553,6 +684,7 @@ private fun SoraCodeEditorPane(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FindReplaceBar(
     editor: CodeEditor?,
@@ -563,64 +695,110 @@ private fun FindReplaceBar(
     var replaceText by remember { mutableStateOf("") }
     var matchCase by remember { mutableStateOf(false) }
     var useRegex by remember { mutableStateOf(false) }
+    val isNarrow = LocalConfiguration.current.screenWidthDp < 600
+
+    fun runSearch(q: String, mc: Boolean, rx: Boolean) {
+        val searcher = editor?.searcher ?: return
+        if (q.isEmpty()) {
+            searcher.stopSearch()
+        } else {
+            runCatching { searcher.search(q, EditorSearcher.SearchOptions(!mc, rx)) }
+        }
+    }
 
     Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(8.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { q ->
-                        query = q
-                        val searcher = editor?.searcher
-                        if (searcher != null) {
-                            if (q.isEmpty()) {
-                                searcher.stopSearch()
-                            } else {
-                                runCatching {
-                                    searcher.search(
-                                        q,
-                                        EditorSearcher.SearchOptions(!matchCase, useRegex)
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    placeholder = { Text(bi("Tìm...", "Find...", lang)) },
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = replaceText,
-                    onValueChange = { replaceText = it },
-                    singleLine = true,
-                    placeholder = { Text(bi("Thay bằng...", "Replace with...", lang)) },
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = { runCatching { editor?.searcher?.gotoPrevious() } }) {
-                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = bi("Trước", "Previous", lang))
+        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (isNarrow) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { q -> query = q; runSearch(q, matchCase, useRegex) },
+                        singleLine = true,
+                        placeholder = { Text(bi("Tìm...", "Find...", lang)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { runCatching { editor?.searcher?.gotoPrevious() } }) {
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = bi("Trước", "Previous", lang))
+                    }
+                    IconButton(onClick = { runCatching { editor?.searcher?.gotoNext() } }) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = bi("Tiếp", "Next", lang))
+                    }
+                    IconButton(onClick = {
+                        editor?.searcher?.stopSearch()
+                        onClose()
+                    }) {
+                        Icon(Icons.Default.Close, contentDescription = bi("Đóng", "Close", lang))
+                    }
                 }
-                IconButton(onClick = { runCatching { editor?.searcher?.gotoNext() } }) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = bi("Tiếp", "Next", lang))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = replaceText,
+                        onValueChange = { replaceText = it },
+                        singleLine = true,
+                        placeholder = { Text(bi("Thay bằng...", "Replace with...", lang)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { runCatching { editor?.searcher?.replaceAll(replaceText) } }) {
+                        Text(bi("Thay hết", "Replace All", lang), maxLines = 1, softWrap = false)
+                    }
                 }
-                TextButton(onClick = {
-                    runCatching { editor?.searcher?.replaceAll(replaceText) }
-                }) { Text(bi("Thay tất cả", "Replace All", lang)) }
-                IconButton(onClick = {
-                    editor?.searcher?.stopSearch()
-                    onClose()
-                }) {
-                    Icon(Icons.Default.Close, contentDescription = bi("Đóng", "Close", lang))
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { q -> query = q; runSearch(q, matchCase, useRegex) },
+                        singleLine = true,
+                        placeholder = { Text(bi("Tìm...", "Find...", lang)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = replaceText,
+                        onValueChange = { replaceText = it },
+                        singleLine = true,
+                        placeholder = { Text(bi("Thay bằng...", "Replace with...", lang)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { runCatching { editor?.searcher?.gotoPrevious() } }) {
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = bi("Trước", "Previous", lang))
+                    }
+                    IconButton(onClick = { runCatching { editor?.searcher?.gotoNext() } }) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = bi("Tiếp", "Next", lang))
+                    }
+                    TextButton(onClick = { runCatching { editor?.searcher?.replaceAll(replaceText) } }) {
+                        Text(bi("Thay tất cả", "Replace All", lang), maxLines = 1, softWrap = false)
+                    }
+                    IconButton(onClick = {
+                        editor?.searcher?.stopSearch()
+                        onClose()
+                    }) {
+                        Icon(Icons.Default.Close, contentDescription = bi("Đóng", "Close", lang))
+                    }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = matchCase, onCheckedChange = { matchCase = it })
-                Text(bi("Phân biệt hoa thường", "Match case", lang), style = MaterialTheme.typography.bodySmall)
-                Spacer(modifier = Modifier.width(12.dp))
-                Checkbox(checked = useRegex, onCheckedChange = { useRegex = it })
-                Text("Regex", style = MaterialTheme.typography.bodySmall)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = matchCase, onCheckedChange = { matchCase = it; runSearch(query, it, useRegex) })
+                    Text(bi("Phân biệt hoa thường", "Match case", lang), style = MaterialTheme.typography.bodySmall)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = useRegex, onCheckedChange = { useRegex = it; runSearch(query, matchCase, it) })
+                    Text("Regex", style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
