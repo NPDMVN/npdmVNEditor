@@ -5,6 +5,12 @@ import android.content.Intent
 import com.dmedit.core.model.GameProfile
 import com.dmedit.core.nativebridge.RustCoreEngine
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -12,7 +18,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import java.io.File
@@ -43,7 +48,7 @@ data class QuickModTargets(
 )
 
 data class PresetCounts(
-    val materials: Int = 148,
+    val materials: Int = 145,
     val seeds: Int = 47,
     val blueprints: Int = 291,
     val tickets: Int = 229,
@@ -78,7 +83,11 @@ data class QuickModScanResult(
     val availableHeroes: List<HeroOption> = emptyList(),
     val availablePetsCount: Int = 58,
     val defaultShadowFiles: List<String> = emptyList(),
-    val presetCounts: PresetCounts = PresetCounts()
+    val presetCounts: PresetCounts = PresetCounts(),
+    val installedPackages: List<String> = emptyList(),
+    // The picker must stay usable even if the selected game hasn't created its save yet.
+    val selectedPackage: String = packageName,
+    val localFishChips: Long? = null
 )
 
 data class CloudSafetyReport(
@@ -106,13 +115,13 @@ data class QuickModPlan(
 
     // Nhóm 2: Tiền tệ
     val editGems: Boolean = true,
-    val gemsValue: Long = 500_000L,
+    val gemsValue: Long? = 500_000L,
     val editFishChips: Boolean = false,
-    val fishChipsValue: Long = 50L,
+    val fishChipsValue: Long? = 50L,
     val editSeasonCoins: Boolean = true,
-    val seasonCoinsValue: Long = 100_000L,
+    val seasonCoinsValue: Long? = 100_000L,
     val editEscapeMoney: Boolean = false,
-    val escapeMoneyValue: Long = 500_000L,
+    val escapeMoneyValue: Long? = 500_000L,
 
     // Nhóm 3: item_data_<UID>_.data(.new)
     val fullMaterials: Boolean = true,
@@ -141,14 +150,18 @@ data class QuickModPlan(
     val autoCreateMissingModeFiles: Boolean = true,
     val autoCreateSkdbBackup: Boolean = true
 ) {
+    val hasMissingCurrency: Boolean
+        get() = (editGems && gemsValue == null) || (editFishChips && fishChipsValue == null) ||
+            (editSeasonCoins && seasonCoinsValue == null) || (editEscapeMoney && escapeMoneyValue == null)
+
     val touchesGameData: Boolean
         get() = unlockHeroes || maxHeroLevels || unlockSkins || unlockSkills ||
-            unlockPets || enableRebornCard || maxRoomObjects || editGems || editFishChips ||
+            unlockPets || enableRebornCard || maxRoomObjects || editGems ||
             unlockAllGameModes
 
     val touchesItemData: Boolean
-        get() = fullMaterials || fullSeeds || fullBlueprints || fullTickets ||
-            unlockGardenAndMoto || fullMythicWeapons || fullJewelry || unlockAllGameModes
+        get() = editFishChips || fullMaterials || fullSeeds || fullBlueprints || fullTickets ||
+            unlockGardenAndMoto || fullMythicWeapons || fullJewelry
 
     val touchesStatisticData: Boolean
         get() = unlockAllForgeWeapons || unlockAllGameModes
@@ -160,19 +173,40 @@ data class QuickModPlan(
         get() = editEscapeMoney || expandEscapeStorage || unlockEscapeMapsAndBase || unlockEscapeCraftBlueprints
 
     val touchesMonsriseData: Boolean
-        get() = fullMonsterRise || unlockAllGameModes
+        get() = fullMonsterRise
 
     val selectedCount: Int
-        get() = listOf(
-            unlockHeroes, maxHeroLevels, unlockSkins, unlockSkills, unlockPets,
-            enableRebornCard, maxRoomObjects, editGems, editFishChips,
-            editSeasonCoins, editEscapeMoney, fullMaterials, fullSeeds,
-            fullBlueprints, fullTickets, unlockGardenAndMoto, fullMythicWeapons,
-            fullJewelry, fullWeaponEvolutions, unlockAllForgeWeapons,
-            fullSeasonChipsAndSkills, expandEscapeStorage, fullMonsterRise,
-            fullKillEffects, unlockAllGameModes, unlockEscapeMapsAndBase,
-            unlockEscapeCraftBlueprints
-        ).count { it }
+        get() {
+            var count = 0
+            if (unlockHeroes) count++
+            if (maxHeroLevels) count++
+            if (unlockSkins) count++
+            if (unlockSkills) count++
+            if (unlockPets) count++
+            if (enableRebornCard) count++
+            if (maxRoomObjects) count++
+            if (editGems) count++
+            if (editFishChips) count++
+            if (editSeasonCoins) count++
+            if (editEscapeMoney) count++
+            if (fullMaterials) count++
+            if (fullSeeds) count++
+            if (fullBlueprints) count++
+            if (fullTickets) count++
+            if (unlockGardenAndMoto) count++
+            if (fullMythicWeapons) count++
+            if (fullJewelry) count++
+            if (fullWeaponEvolutions) count++
+            if (unlockAllForgeWeapons) count++
+            if (fullSeasonChipsAndSkills) count++
+            if (expandEscapeStorage) count++
+            if (fullMonsterRise) count++
+            if (fullKillEffects) count++
+            if (unlockAllGameModes) count++
+            if (unlockEscapeMapsAndBase) count++
+            if (unlockEscapeCraftBlueprints) count++
+            return count
+        }
 
     fun evaluateCloudSafety(lang: AppLanguage = AppLocaleHolder.current): CloudSafetyReport {
         val high = mutableListOf<String>()
@@ -180,26 +214,26 @@ data class QuickModPlan(
 
         if (editFishChips) {
             high += bi(
-                "Cá khô (Fish Chips) là tiền nạp thật (IAP) được máy chủ đối chiếu biên lai — KHÔNG khuyến nghị sửa nếu định tải lên Cloud!",
-                "Fish Chips are real-money IAP currency verified against server receipts — DO NOT edit if uploading to Cloud!",
+                "Cá khô là tiền nạp. Editor chỉ ghi tệp trên máy. Số dư trong game có thể khác. Nên giữ nguyên Cá khô nếu dùng Cloud.",
+                "Fish Chips are a paid currency. The editor only changes local files. Your in-game balance may differ. Leave Fish Chips unchanged if you use Cloud Save.",
                 lang
             )
         }
-        if (editGems && gemsValue > 2_000_000L) {
+        if (editGems && gemsValue != null && gemsValue > 2_000_000L) {
             med += bi(
                 "Đá quý ($gemsValue) khá cao — khuyến nghị giữ ≤ 500.000–2.000.000 cho mỗi lần tải Cloud.",
                 "Gems ($gemsValue) is quite high — recommended ≤ 500,000–2,000,000 per Cloud upload.",
                 lang
             )
         }
-        if (editSeasonCoins && seasonCoinsValue > 500_000L) {
+        if (editSeasonCoins && seasonCoinsValue != null && seasonCoinsValue > 500_000L) {
             med += bi(
                 "Xu Mùa giải ($seasonCoinsValue) khá cao — khuyến nghị giữ ≤ 100.000–500.000.",
                 "Season Coins ($seasonCoinsValue) is quite high — recommended ≤ 100,000–500,000.",
                 lang
             )
         }
-        if (editEscapeMoney && escapeMoneyValue > 1_000_000L) {
+        if (editEscapeMoney && escapeMoneyValue != null && escapeMoneyValue > 1_000_000L) {
             med += bi(
                 "Tiền Sắt Đảo Điên ($escapeMoneyValue) khá cao — khuyến nghị giữ ≤ 1.000.000.",
                 "Escape Iron Money ($escapeMoneyValue) is quite high — recommended ≤ 1,000,000.",
@@ -300,6 +334,8 @@ data class QuickModPlan(
             autoCreateSkdbBackup = true
         )
 
+        fun offlineDefaults(): QuickModPlan = QuickModPlan(editEscapeMoney = true, expandEscapeStorage = true)
+
         fun cloudSafeDefaults(): QuickModPlan = QuickModPlan(
             unlockHeroes = true,
             maxHeroLevels = true,
@@ -348,7 +384,9 @@ data class QuickModPlan(
 data class RollbackEntry(
     val targetPath: String,
     val snapshotPath: String,
-    val createdNew: Boolean = false
+    val createdNew: Boolean = false,
+    val originalHash: String? = null,
+    val appliedHash: String? = null
 )
 
 data class QuickRollbackSession(
@@ -357,16 +395,25 @@ data class QuickRollbackSession(
     val packageName: String,
     val uid: String,
     val summary: String,
-    val entries: List<RollbackEntry>
-)
+    val entries: List<RollbackEntry>,
+    val missingCount: Int = 0
+) {
+    fun matches(scan: QuickModScanResult) = scan.hasRoot && packageName.isNotBlank() &&
+        packageName == scan.packageName && uid.equals(scan.selectedUid, ignoreCase = true) &&
+        (scan.detectedActiveUid.isBlank() || uid.equals(scan.detectedActiveUid, ignoreCase = true))
+}
 
 data class QuickModApplyResult(
     val updatedFilesCount: Int,
     val logs: List<String>,
     val rollbacks: List<RollbackEntry>,
     val savedSession: QuickRollbackSession? = null,
-    val autoBackupPath: String? = null
-)
+    val autoBackupPath: String? = null,
+    val skipped: List<String> = emptyList()
+) {
+    val complete get() = updatedFilesCount > 0 && skipped.isEmpty()
+    fun summary() = applySummary(updatedFilesCount, skipped)
+}
 
 @Singleton
 class SoulKnightQuickPatchEngine @Inject constructor(
@@ -376,9 +423,21 @@ class SoulKnightQuickPatchEngine @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val rustCore: RustCoreEngine,
     private val formatSyncer: SoulKnightFormatSyncer,
+    private val gate: GameWriteGate,
+    private val session: SoulKnightSessionStore,
     private val storagePaths: AppStoragePaths
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val pending = MutableStateFlow<List<PendingSave>>(emptyList())
+    val pendingSaves = pending.asStateFlow()
+    internal val coordinator by lazy {
+        SaveCoordinator(rootProber, rootBackend, gate, rollbackStore, defaultShadowShardRegex,
+            ::scanTargetState, session::invalidateSnapshot, pending)
+    }
+    suspend fun recoverPending() = withContext(Dispatchers.IO) { coordinator.recoverPending() }
+    private val rollbackStore by lazy {
+        QuickRollbackStore(storagePaths.getQuickRollbackDir(), File(context.cacheDir, "rollback"))
+    }
     private val defaultShadowShardRegex = Regex(
         "^(?:(?:item_data|season_data|escape_season_data|escape_run_save|statistic|weapon_evolution_data|misc_data|monsrise_data|bp_data|task|pvp_data|setting|mall_reload_data)\\.data(?:\\.(?:new|rij))?|[a-z0-9_]+_LOCAL\\.data(?:\\.(?:new|rij))?)$",
         RegexOption.IGNORE_CASE
@@ -386,41 +445,68 @@ class SoulKnightQuickPatchEngine @Inject constructor(
 
     suspend fun scan(
         preferredUid: String? = null,
-        packageOverride: String? = null
+        packageOverride: String? = null,
+        resume: Boolean = false
     ): QuickModScanResult = withContext(Dispatchers.IO) {
-        val rootInfo = rootProber.probe()
-        if (!rootInfo.hasRoot) {
-            return@withContext QuickModScanResult(
-                hasRoot = false,
-                rootMessage = rootInfo.diagnosticMessage
-            )
+        session.scanLock.withLock {
+            val env = session.environment(refresh = true)
+            val root = env.root
+            val pkg = packageOverride?.takeIf { it in env.installed } ?: env.pkg.takeIf { it in env.installed }
+            fun unavailable(reason: String) = QuickModScanResult(
+                hasRoot = root.hasRoot, rootMessage = reason, installedPackages = env.installed,
+                selectedPackage = pkg.orEmpty()
+            ).also { session.publish(it, null) }
+            if (!root.hasRoot) return@withLock unavailable(root.diagnosticMessage)
+            if (pkg == null) return@withLock unavailable(bi("Chưa cài Soul Knight.", "Soul Knight is not installed."))
+            val source = if (pkg == env.pkg) env else env.copy(pkg = pkg,
+                filesDir = rootBackend.resolveGameFilesDir(root.activeUserId, pkg, env.bundle.profile))
+            val previous = session.active.value
+            val cached = session.snapshot
+            val snapshot = runCatching { session.targets(source, resume) }.getOrElse { error ->
+                return@withLock unavailable(error.message.orEmpty())
+            }
+            val pin = if (resume && previous.packageName == source.pkg) session.manualUid else preferredUid
+            val result = resolveTarget(source, snapshot.names, snapshot.accounts.summary, pin,
+                if (resume && previous.packageName == source.pkg) previous.detectedActiveUid else null)
+            val counts = loadCurrentPresetCounts()
+            val enriched = if (cached === snapshot && result.targets == previous.targets && result.selectedUid == previous.selectedUid) {
+                result.copy(availableHeroes = previous.availableHeroes, availablePetsCount = previous.availablePetsCount,
+                    presetCounts = counts, localFishChips = previous.localFishChips)
+            } else {
+                val catalog = profileRepository.loadItemCatalog(env.bundle, "catalogs/items_vi_en.json")
+                val fish = async { readInventoryFish(env.bundle.profile, result.targets.itemFile) }
+                result.withGameDetails(env.bundle.profile, catalog).copy(presetCounts = counts, localFishChips = fish.await())
+            }
+            session.publish(enriched, pin)
+            enriched
         }
+    }
 
-        val bundle = loadSoulKnightBundle()
-            ?: return@withContext QuickModScanResult(
-                hasRoot = true,
-                rootMessage = "Không tìm thấy profile Soul Knight tích hợp"
-            )
-        val profile = bundle.profile
+    /** Commit/recovery always reread XML and mtime order. UI metadata never authorizes a write. */
+    internal suspend fun scanTargetState(preferredUid: String?, packageOverride: String?): QuickModScanResult {
+        val env = session.environment()
+        val pkg = packageOverride ?: env.pkg
+        val root = rootProber.probe()
+        val profile = env.bundle.profile
+        check(root.hasRoot && pkg in profile.packages) { accountChanged() }
+        val dir = rootBackend.resolveGameFilesDir(root.activeUserId, pkg, profile)
+        val names = rootBackend.listFileNamesByMtimeFast(dir)
+        val prefs = formatSyncer.accountSnapshot(profile, pkg)
+        return resolveTarget(env.copy(root = root, pkg = pkg, filesDir = dir), names, prefs.summary, preferredUid)
+    }
 
-        val installed = rootBackend.listInstalledPackages()
-        val pkg = when {
-            !packageOverride.isNullOrBlank() -> packageOverride
-            else -> profile.packages.firstOrNull { it in installed } ?: profile.packages.firstOrNull().orEmpty()
-        }
-
-        val filesDir = rootBackend.resolveGameFilesDir(rootInfo.activeUserId, pkg, profile)
-        val entries = rootBackend.listDirectory(filesDir, profile).getOrDefault(emptyList())
-        val fileNames = entries.filter { !it.stat.isDirectory }.map { it.name }.toSet()
-        val filesByMtimeDesc = rootBackend.listFileNamesByMtimeDesc(filesDir)
-
-        val prefsSummary = formatSyncer.inspectPrefsAccounts(profile, pkg)
+    private fun resolveTarget(
+        env: SoulKnightEnvironment, filesByMtimeDesc: List<String>, prefsSummary: PrefsAccountSummary,
+        preferredUid: String?, previousActive: String? = null
+    ): QuickModScanResult {
+        val filesDir = env.filesDir
+        val fileNames = filesByMtimeDesc.toSet()
         val uidResolution = resolveUidSelection(
             activeUidHint = prefsSummary.activeUidHint,
             observedUids = prefsSummary.observedUids,
             fileNames = fileNames,
             filesByMtimeDesc = filesByMtimeDesc,
-            preferredUid = preferredUid
+            preferredUid = preferredUid, previousActive = previousActive
         )
         val availableUids = uidResolution.availableUids
         val detectedActiveUid = uidResolution.detectedActiveUid
@@ -447,35 +533,34 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             emptyList()
         }
 
-        val catalog = profileRepository.loadItemCatalog(bundle, "catalogs/items_vi_en.json")
-        val (availableHeroes, availablePetsCount) = loadAvailableHeroesAndPets(profile, targets.gameFile, catalog)
-        val presets = profileRepository.loadPresetPack(bundle, SOUL_KNIGHT_PRESET_PATH)
-        val presetCounts = computePresetCounts(presets)
-
-        QuickModScanResult(
+        return QuickModScanResult(
             hasRoot = true,
-            rootMessage = rootInfo.diagnosticMessage,
-            packageName = pkg,
+            rootMessage = env.root.diagnosticMessage,
+            packageName = env.pkg,
+            installedPackages = env.installed,
             filesDir = filesDir,
             availableUids = availableUids,
             selectedUid = chosenUid,
             detectedActiveUid = detectedActiveUid,
             preferModernFormat = preferModern,
             targets = targets,
-            availableHeroes = availableHeroes,
-            availablePetsCount = availablePetsCount,
-            defaultShadowFiles = defaultShadowFiles,
-            presetCounts = presetCounts
+            defaultShadowFiles = defaultShadowFiles
         )
     }
 
-    suspend fun applyPlan(
-        scan: QuickModScanResult,
-        plan: QuickModPlan,
-        onProgress: (String) -> Unit
-    ): Result<QuickModApplyResult> = withContext(Dispatchers.IO) {
+    suspend fun previewPlan(
+        scan: QuickModScanResult, plan: QuickModPlan
+    ): Result<QuickPreview> = withContext(Dispatchers.IO) {
         runCatching {
+            val batch = coordinator.draft(scan)
+            check(scan.packageName.isNotEmpty() && scan.filesDir.isNotEmpty()) { accountChanged() }
             check(scan.hasRoot) { "Chưa có quyền Root để áp dụng sửa nhanh" }
+            check(scan.detectedActiveUid.isBlank() || scan.selectedUid.equals(scan.detectedActiveUid, true)) {
+                accountChanged()
+            }
+            check(!plan.hasMissingCurrency) {
+                bi("Hãy nhập số hoặc bỏ chọn ô tiền tệ đang trống.", "Enter an amount or uncheck the empty currency.")
+            }
             check(plan.selectedCount > 0) { "Hãy chọn ít nhất 1 mục trước khi áp dụng" }
 
             val bundle = loadSoulKnightBundle() ?: error("Không tải được profile Soul Knight")
@@ -483,951 +568,755 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             val presets = profileRepository.loadPresetPack(bundle, SOUL_KNIGHT_PRESET_PATH)
             check(presets.isNotEmpty()) { "Không tải được gói tài nguyên $SOUL_KNIGHT_PRESET_PATH" }
 
-            val logs = mutableListOf<String>()
-            val rollbacks = mutableListOf<RollbackEntry>()
+            val skipped = plan.skippedGroups(scan)
             val createdPrefsFlags = linkedMapOf<String, Int>()
-            var updatedCount = 0
-            var autoBackupPath: String? = null
-
-            fun logStep(msg: String) {
-                logs += msg
-                onProgress(msg)
-            }
-
-            logStep("Đang dừng Soul Knight (${scan.packageName})...")
-            rootBackend.forceStopPackage(scan.packageName)
-
             val t = scan.targets
-
-            // Optional Step 0: Auto .skdb backup before writing any changes
-            if (plan.autoCreateSkdbBackup) {
-                logStep("Đang tự động sao lưu .skdb cho UID ${scan.selectedUid.ifBlank { "default" }}...")
-                createQuickSkdbBackup(scan, profile)
-                    .onSuccess { path ->
-                        autoBackupPath = path
-                        logStep("✓ Đã tạo bản sao lưu an toàn: ${File(path).name}")
-                    }
-                    .onFailure { err ->
-                        logStep("[!] Bỏ qua auto-backup .skdb (${err.message}) — vẫn tạo rollback từng tệp")
-                    }
-            }
-
             val heroFilter = plan.selectedHeroes
             val hasHeroFilter = heroFilter.isNotEmpty()
-            val totalHeroes = scan.availableHeroes.size.coerceAtLeast(42)
-            val heroScopeLabel = if (hasHeroFilter) "${heroFilter.size} tướng đã chọn" else "$totalHeroes tướng"
 
-            // Step 1: game.data + automatic playerprefs.xml mirror sync
-            if (plan.touchesGameData) {
-                val gamePath = t.gameFile
-                if (gamePath == null) {
-                    logStep("[!] Bỏ qua game.data (không tìm thấy tệp)")
-                } else {
-                    logStep("Đang xử lý game.data (kiểm tra tính toàn vẹn Cloud)...")
-                    val raw = rootBackend.readBytes(gamePath).getOrThrow()
-                    var doc = rustCore.decryptBytes(profile, "sk_xor", raw).toString(Charsets.UTF_8)
-                    val parsedGame = runCatching { json.parseToJsonElement(doc) as? JsonObject }.getOrNull()
-                    val notes = mutableListOf<String>()
+            suspend fun patchGame(batch: SaveDraft, flags: MutableMap<String, Int>) {
+                // Step 1: game.data + automatic playerprefs.xml mirror sync
+                if (plan.touchesGameData) {
+                    val gamePath = t.gameFile
+                    if (gamePath != null) {
 
-                    if (plan.unlockHeroes) {
-                        if (hasHeroFilter) {
-                            val curHeroes = parsedGame?.get("heroUnlock") as? JsonObject
-                            if (curHeroes != null) {
-                                val patched = JsonObject(curHeroes.mapValues { (k, v) ->
-                                    if (k in heroFilter) JsonPrimitive(true) else v
-                                })
-                                doc = rustCore.patchJsonPath(doc, "$.heroUnlock", patched)
-                            }
-                        } else {
-                            doc = rustCore.batchSetMap(doc, "$.heroUnlock", JsonPrimitive(true))
-                        }
-                        notes += heroScopeLabel
-                    }
-                    if (plan.maxHeroLevels) {
-                        val lvl = plan.heroLevelTarget.coerceIn(1, 7) // True Soul Knight max level = 7
-                        val curLevels = parsedGame?.get("heroLevel") as? JsonObject
-                        if (curLevels != null) {
-                            val patchedLevels = JsonObject(curLevels.mapValues { (k, el) ->
-                                val cur = (el as? JsonPrimitive)?.intOrNull ?: 0
-                                if (!hasHeroFilter || k in heroFilter) {
-                                    JsonPrimitive(maxOf(cur, lvl).coerceAtMost(7))
-                                } else {
-                                    el
+                        val raw = batch.read(gamePath)
+                        val source = rustCore.decryptBytes(profile, "sk_xor", raw).toString(Charsets.UTF_8)
+                        val patch = ShardPatch(source)
+                        val parsedGame = patch.original
+
+                        if (plan.unlockHeroes) {
+                            if (hasHeroFilter) {
+                                val curHeroes = parsedGame.get("heroUnlock") as? JsonObject
+                                if (curHeroes != null) {
+                                    val patched = JsonObject(curHeroes.mapValues { (k, v) ->
+                                        if (k in heroFilter) JsonPrimitive(true) else v
+                                    })
+                                    patch.set("$.heroUnlock", patched)
                                 }
-                            })
-                            doc = rustCore.patchJsonPath(doc, "$.heroLevel", patchedLevels)
-                        } else if (!hasHeroFilter) {
-                            doc = rustCore.batchSetMap(doc, "$.heroLevel", JsonPrimitive(lvl))
-                        }
-                        notes += "cấp $lvl chuẩn"
-                    }
-                    if (plan.unlockSkins) {
-                        val skinLockObj = parsedGame?.get("skinLock") as? JsonObject
-                        when {
-                            plan.gemSkinsOnly && skinLockObj != null -> {
-                                // No-IAP mode: ONLY unlock gem-purchasable skins (Value > 1), skip paid/negative & special (0)
-                                var unlockedGemSkins = 0
-                                val gemOnlyLock = JsonObject(skinLockObj.mapValues { (heroKey, arrEl) ->
-                                    if (hasHeroFilter && heroKey !in heroFilter) return@mapValues arrEl
-                                    val arr = arrEl as? JsonArray ?: return@mapValues arrEl
-                                    JsonArray(arr.map { entryEl ->
-                                        val obj = entryEl as? JsonObject ?: return@map entryEl
-                                        val curVal = (obj["Value"] as? JsonPrimitive)?.intOrNull
-                                        if (curVal != null && curVal > 1) {
-                                            unlockedGemSkins++
-                                            JsonObject(obj + ("Value" to JsonPrimitive(1)))
-                                        } else {
-                                            obj
-                                        }
-                                    })
-                                })
-                                doc = rustCore.patchJsonPath(doc, "$.skinLock", gemOnlyLock)
-                                notes += "chỉ mở $unlockedGemSkins skin Gems (No-IAP)"
-                            }
-                            plan.skipRestrictedSkins && skinLockObj != null -> {
-                                var skippedCount = 0
-                                val safeSkinLock = JsonObject(skinLockObj.mapValues { (heroKey, arrEl) ->
-                                    if (hasHeroFilter && heroKey !in heroFilter) return@mapValues arrEl
-                                    val arr = arrEl as? JsonArray ?: return@mapValues arrEl
-                                    JsonArray(arr.map { entryEl ->
-                                        val obj = entryEl as? JsonObject ?: return@map entryEl
-                                        val curVal = (obj["Value"] as? JsonPrimitive)?.intOrNull
-                                        if (curVal == null || curVal == 0 || curVal <= -6) {
-                                            skippedCount++
-                                            obj
-                                        } else {
-                                            JsonObject(obj + ("Value" to JsonPrimitive(1)))
-                                        }
-                                    })
-                                })
-                                doc = rustCore.patchJsonPath(doc, "$.skinLock", safeSkinLock)
-                                notes += "skin cơ bản (bỏ qua $skippedCount slot 0/≤-6)"
-                            }
-                            hasHeroFilter && skinLockObj != null -> {
-                                val filteredSkinLock = JsonObject(skinLockObj.mapValues { (heroKey, arrEl) ->
-                                    if (heroKey !in heroFilter) return@mapValues arrEl
-                                    val arr = arrEl as? JsonArray ?: return@mapValues arrEl
-                                    JsonArray(arr.map { entryEl ->
-                                        val obj = entryEl as? JsonObject ?: return@map entryEl
-                                        if ("Value" in obj) JsonObject(obj + ("Value" to JsonPrimitive(1))) else obj
-                                    })
-                                })
-                                doc = rustCore.patchJsonPath(doc, "$.skinLock", filteredSkinLock)
-                                notes += "full skin ($heroScopeLabel)"
-                            }
-                            else -> {
-                                doc = rustCore.batchUpdateNestedPairs(doc, "$.skinLock", null, "Value", JsonPrimitive(1))
-                                notes += "full 100% skin"
-                            }
-                        }
-                    }
-                    if (plan.unlockSkills) {
-                        if (hasHeroFilter) {
-                            val skillObj = parsedGame?.get("heroSkillUnlock") as? JsonObject
-                            if (skillObj != null) {
-                                val filteredSkills = JsonObject(skillObj.mapValues { (heroKey, arrEl) ->
-                                    if (heroKey !in heroFilter) return@mapValues arrEl
-                                    val arr = arrEl as? JsonArray ?: return@mapValues arrEl
-                                    JsonArray(arr.map { entryEl ->
-                                        val obj = entryEl as? JsonObject ?: return@map entryEl
-                                        if ("Value" in obj) JsonObject(obj + ("Value" to JsonPrimitive(true))) else obj
-                                    })
-                                })
-                                doc = rustCore.patchJsonPath(doc, "$.heroSkillUnlock", filteredSkills)
-                            }
-                            notes += "full kỹ năng ($heroScopeLabel)"
-                        } else {
-                            doc = rustCore.batchUpdateNestedPairs(doc, "$.heroSkillUnlock", null, "Value", JsonPrimitive(true))
-                            notes += "full kỹ năng"
-                        }
-                    }
-                    if (plan.unlockPets) {
-                        doc = rustCore.batchSetMap(doc, "$.petUnlock", JsonPrimitive(true))
-                        val petCount = (parsedGame?.get("petUnlock") as? JsonObject)?.size ?: scan.availablePetsCount
-                        notes += "$petCount thú cưng"
-                    }
-                    if (plan.enableRebornCard) {
-                        doc = rustCore.patchJsonPath(doc, "$.rebornCard", JsonPrimitive(true))
-                        notes += "thẻ hồi sinh"
-                    }
-                    if (plan.maxRoomObjects) {
-                        presets["room_objects_max"]?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.roomObjectLevel", p, overwriteExisting = true)
-                            notes += "phòng khách Lv.5"
-                        }
-                    }
-                    if (plan.editGems) {
-                        val g = plan.gemsValue.coerceIn(0L, 2_000_000_000L)
-                        val existingCum = (parsedGame?.get("cumulativeGems") as? JsonPrimitive)?.longOrNull ?: 0L
-                        val safeCum = maxOf(existingCum, g)
-                        doc = rustCore.patchJsonPath(doc, "$.gems", JsonPrimitive(g))
-                        doc = rustCore.patchJsonPath(doc, "$.lastGems", JsonPrimitive(g))
-                        doc = rustCore.patchJsonPath(doc, "$.varGems", JsonPrimitive(0))
-                        doc = rustCore.patchJsonPath(doc, "$.cumulativeGems", JsonPrimitive(safeCum))
-                        notes += "$g Gems (cum≥$safeCum)"
-                    }
-                    if (plan.editFishChips) {
-                        val fc = plan.fishChipsValue.coerceIn(0L, 999_999L)
-                        doc = rustCore.patchJsonPath(doc, "$.fishChip", JsonPrimitive(fc))
-                        notes += "$fc Cá khô"
-                    }
-                    if (plan.unlockAllGameModes) {
-                        val curTut = (parsedGame?.get("hasTutorial") as? JsonPrimitive)?.intOrNull ?: 0
-                        val curFirstRoom = (parsedGame?.get("firstInRoom") as? JsonPrimitive)?.intOrNull ?: 0
-                        val curTotalIdx = (parsedGame?.get("totalIndex") as? JsonPrimitive)?.intOrNull ?: 0
-                        doc = rustCore.patchJsonPath(doc, "$.hasTutorial", JsonPrimitive(maxOf(curTut, 1)))
-                        doc = rustCore.patchJsonPath(doc, "$.firstInRoom", JsonPrimitive(maxOf(curFirstRoom, 20)))
-                        doc = rustCore.patchJsonPath(doc, "$.totalIndex", JsonPrimitive(maxOf(curTotalIdx, 15)))
-                        if (!plan.maxRoomObjects) {
-                            presets["room_objects_max"]?.let { p ->
-                                doc = rustCore.mergeJsonPreset(doc, "$.roomObjectLevel", p, overwriteExisting = true)
-                            }
-                        }
-                        val curCerts = parsedGame?.get("normalModePassCertificates") as? JsonArray
-                        if (curCerts == null || curCerts.isEmpty()) {
-                            val certElem = json.parseToJsonElement(
-                                """[{"isBadass":true,"isExtendedLevel":true,"battleFactors":[],"characterBuffs":[],"buffs":[7,9,16,21,38],"additionBuffs":[],"drinks":[],"weaponNames":["weapon_001"],"weaponItems":[""],"weaponAffixes":[],"weaponSkins":[0],"weaponEvolutionStatus":[],"costTime":"00:24:15","magicStoneIdx":0,"version":"","difficulty":"Tier3","weaponAffixCertificateData":[],"gameMode":"Normal","cellarPassLevel":2,"characterIdx":0,"characterSkinIdx":0,"petIndex":0,"followerId":"","skillIndex":0,"date":"26-11-22","killCount":486,"gainCoin":640,"dealDamage":32450,"get":false}]"""
-                            )
-                            doc = rustCore.patchJsonPath(doc, "$.normalModePassCertificates", certElem)
-                        }
-                        notes += "mở khóa tiến độ Sảnh & Chế độ chơi"
-                    }
-
-                    val minified = validateAndMinifyJson(doc, "game.data")
-                    val encoded = encryptAndVerifyRoundTrip(profile, "sk_xor", minified, raw, "game.data")
-                    val snap = rootBackend.writeBytesTransactional(gamePath, encoded, null, createRollback = true).getOrThrow()
-                    if (snap != null) rollbacks += RollbackEntry(gamePath, snap.absolutePath)
-                    updatedCount++
-                    logStep("✓ game.data: ${notes.joinToString(", ")}")
-
-                    logStep("Đang đồng bộ sang playerprefs.xml (UID: ${scan.selectedUid.ifBlank { "default" }})...")
-                    val syncRes = formatSyncer.syncGameDataToPlayerPrefs(
-                        gameJsonText = minified,
-                        profile = profile,
-                        packageName = scan.packageName,
-                        currentFilePath = gamePath,
-                        forcedAccountUid = scan.selectedUid
-                    ).getOrThrow()
-                    syncRes.rollbackPath?.let { rbPath ->
-                        rollbacks += RollbackEntry(syncRes.prefsPath, rbPath)
-                    }
-                    updatedCount++
-                    logStep("✓ playerprefs.xml: đồng bộ ${syncRes.updatedKeysCount} khóa cho UID ${syncRes.syncedAccounts.joinToString(", ")}")
-                }
-            }
-
-            // Step 2: item_data_<UID>_.data(.new)
-            if (plan.touchesItemData) {
-                val itemPath = t.itemFile
-                if (itemPath == null) {
-                    logStep("[!] Bỏ qua item_data (chưa tìm thấy tệp cho UID này)")
-                } else {
-                    val fileName = File(itemPath).name
-                    val isModern = isModernPath(itemPath)
-                    val codec = if (isModern) "sk_aes_v2" else "sk_des_default"
-                    logStep("Đang xử lý $fileName...")
-                    val raw = rootBackend.readBytes(itemPath).getOrThrow()
-                    var doc = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
-                    val parsedItem = runCatching { json.parseToJsonElement(doc) as? JsonObject }.getOrNull()
-                    val notes = mutableListOf<String>()
-
-                    if (plan.fullMaterials) {
-                        val baseMat = presets["materials_all"] as? JsonObject
-                        val curMat = parsedItem?.get("materials") as? JsonObject
-                        if (baseMat != null) {
-                            val qty = plan.materialQty.coerceIn(1, 999_999)
-                            val scaled = JsonObject(baseMat.mapValues { (k, _) ->
-                                val cur = (curMat?.get(k) as? JsonPrimitive)?.intOrNull ?: 0
-                                val target = when {
-                                    k.startsWith("material_tape_") || k.startsWith("material_zongzi_leaf_") -> 1
-                                    k.startsWith("material_c") ||
-                                        k.startsWith("material_skill_") ||
-                                        k.startsWith("material_skin_fragment_") ||
-                                        k.startsWith("material_mech_fragment_") -> 20
-                                    k == "material_jewelry_fragment" -> minOf(qty, 99)
-                                    else -> qty
-                                }
-                                JsonPrimitive(maxOf(cur, target))
-                            })
-                            doc = rustCore.mergeJsonPreset(doc, "$.materials", scaled, overwriteExisting = true)
-                            notes += "${scaled.size} nguyên liệu & mảnh (x$qty)"
-                        }
-                    }
-                    if (plan.fullSeeds) {
-                        val baseSeeds = presets["seeds_all"] as? JsonObject
-                        val curSeeds = parsedItem?.get("seeds") as? JsonObject
-                        if (baseSeeds != null) {
-                            val qty = plan.seedQty.coerceIn(1, 99_999)
-                            val scaled = JsonObject(baseSeeds.mapValues { (k, _) ->
-                                val cur = (curSeeds?.get(k) as? JsonPrimitive)?.intOrNull ?: 0
-                                JsonPrimitive(maxOf(cur, qty))
-                            })
-                            doc = rustCore.mergeJsonPreset(doc, "$.seeds", scaled, overwriteExisting = true)
-                            notes += "${scaled.size} hạt giống (x$qty)"
-                        }
-                    }
-                    if (plan.fullBlueprints) {
-                        val bpKey = if (isModern) "blueprints_modern" else "blueprints_legacy"
-                        presets[bpKey]?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.blueprints", p, overwriteExisting = true)
-                            val bpCount = (p as? JsonObject)?.size ?: 291
-                            notes += "$bpCount bản vẽ chuẩn 8.8.1"
-                        }
-                    }
-                    if (plan.fullTickets) {
-                        val baseTickets = presets["token_tickets_all"] as? JsonObject
-                        val curTickets = parsedItem?.get("tokenTickets") as? JsonObject
-                        if (baseTickets != null) {
-                            val qty = plan.ticketQty.coerceIn(1, 99_999)
-                            val scaled = JsonObject(baseTickets.mapValues { (k, _) ->
-                                val cur = (curTickets?.get(k) as? JsonPrimitive)?.intOrNull ?: 0
-                                JsonPrimitive(maxOf(cur, qty))
-                            })
-                            doc = rustCore.mergeJsonPreset(doc, "$.tokenTickets", scaled, overwriteExisting = true)
-                        }
-                        presets["special_tickets_all"]?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.specialTickets", p, overwriteExisting = false)
-                        }
-                        notes += "${baseTickets?.size ?: 229} phiếu (x${plan.ticketQty})"
-                    }
-                    if (plan.unlockGardenAndMoto) {
-                        presets["item_unlock_all"]?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.itemUnlock", p, overwriteExisting = false)
-                        }
-                        presets["hand_styles_all"]?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.handStyleIndexList", p, overwriteExisting = false)
-                        }
-                        notes += "full ô vườn, xe máy & đòn tay không"
-                    }
-                    if (plan.fullMythicWeapons) {
-                        val mythicPreset = presets["mythic_weapons_all"] as? JsonArray
-                        if (mythicPreset != null) {
-                            val cleanedMythics = normalizeAndMergeMythicWeapons(
-                                existing = parsedItem?.get("mythicWeapons") as? JsonArray,
-                                preset = mythicPreset
-                            )
-                            doc = rustCore.patchJsonPath(doc, "$.mythicWeapons", cleanedMythics)
-                            notes += "${cleanedMythics.size} vũ khí Thần thoại Lv.3 (đã chống trùng)"
-                        }
-                    }
-                    if (plan.fullJewelry) {
-                        val jKey = if (isModern) "jewelry_modern" else "jewelry_legacy"
-                        presets[jKey]?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.jewelryData", p, overwriteExisting = true)
-                            val jCount = (p as? JsonObject)?.size ?: 15
-                            notes += "$jCount trang sức (độ bền chuẩn 100)"
-                        }
-                    }
-                    if (plan.unlockAllGameModes) {
-                        doc = rustCore.patchJsonPath(doc, "$.got_bossrush_ticket", JsonPrimitive(true))
-                        if (!plan.fullTickets) {
-                            presets["special_tickets_all"]?.let { p ->
-                                doc = rustCore.mergeJsonPreset(doc, "$.specialTickets", p, overwriteExisting = false)
-                            }
-                        }
-                        if (!plan.fullMaterials) {
-                            val curMat = parsedItem?.get("materials") as? JsonObject
-                            val curFeather = (curMat?.get("material_ticket_bossrush") as? JsonPrimitive)?.intOrNull ?: 0
-                            if (curFeather < 10) {
-                                doc = rustCore.mergeJsonPreset(
-                                    doc,
-                                    "$.materials",
-                                    JsonObject(mapOf("material_ticket_bossrush" to JsonPrimitive(10))),
-                                    overwriteExisting = true
-                                )
-                            }
-                        }
-                        notes += "vé Boss Rush & Hopper"
-                    }
-
-                    val minified = validateAndMinifyJson(doc, fileName)
-                    val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
-                    val snap = rootBackend.writeBytesTransactional(itemPath, encoded, null, createRollback = true).getOrThrow()
-                    if (snap != null) rollbacks += RollbackEntry(itemPath, snap.absolutePath)
-                    updatedCount++
-                    logStep("✓ $fileName: ${notes.joinToString(", ")}")
-                }
-            }
-
-            // Step 3: weapon_evolution_data_<UID>_.data(.new)
-            if (plan.fullWeaponEvolutions) {
-                val wePath = t.weaponEvolutionFile
-                if (wePath == null) {
-                    logStep("[!] Bỏ qua weapon_evolution_data (chưa có tệp)")
-                } else {
-                    val fileName = File(wePath).name
-                    val codec = if (isModernPath(wePath)) "sk_aes_v2" else "sk_des_default"
-                    logStep("Đang xử lý $fileName...")
-                    val raw = rootBackend.readBytes(wePath).getOrThrow()
-                    var doc = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
-                    val wePreset = presets["weapon_evolutions_all"]
-                    wePreset?.let { p ->
-                        doc = rustCore.mergeJsonPreset(doc, "$.weapons", p, overwriteExisting = true)
-                    }
-                    val minified = validateAndMinifyJson(doc, fileName)
-                    val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
-                    val snap = rootBackend.writeBytesTransactional(wePath, encoded, null, createRollback = true).getOrThrow()
-                    if (snap != null) rollbacks += RollbackEntry(wePath, snap.absolutePath)
-                    updatedCount++
-                    val weCount = (wePreset as? JsonObject)?.size ?: 182
-                    logStep("✓ $fileName: nạp full $weCount vũ khí tiến hóa & skin vũ khí")
-                }
-            }
-
-            // Step 4: statistic_<UID>_.data(.new) -> Forge Table + Game Mode / Lobby / Tier Unlocks
-            if (plan.touchesStatisticData) {
-                val statPath = t.statisticFile
-                if (statPath == null) {
-                    logStep("[!] Bỏ qua statistic (chưa có tệp)")
-                } else {
-                    val fileName = File(statPath).name
-                    val codec = if (isModernPath(statPath)) "sk_aes_v2" else "sk_des_statistic"
-                    logStep("Đang xử lý $fileName...")
-                    val raw = rootBackend.readBytes(statPath).getOrThrow()
-                    var doc = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
-                    val parsedRoot = runCatching { json.parseToJsonElement(doc) as? JsonObject }.getOrNull()
-                    val statData = parsedRoot?.get("StatisticsData") as? JsonObject
-                    val notes = mutableListOf<String>()
-
-                    if (plan.unlockAllForgeWeapons) {
-                        val forgePreset = presets["forge_weapons_all"] as? JsonObject
-                        if (forgePreset != null) {
-                            val weaponStat = statData?.get("WeaponGameStatisticData") as? JsonObject
-                            val existingUsed = weaponStat?.get("_weaponUsedTimes") as? JsonObject
-                            val existingObtain = parsedRoot?.get("object2ObtainTime") as? JsonObject
-
-                            val smartUsed = JsonObject(forgePreset.mapValues { (wKey, targetEl) ->
-                                val cur = (existingUsed?.get(wKey) as? JsonPrimitive)?.intOrNull ?: 0
-                                val want = (targetEl as? JsonPrimitive)?.intOrNull ?: 8
-                                JsonPrimitive(maxOf(cur, want))
-                            })
-                            val smartObtain = JsonObject(forgePreset.mapValues { (wKey, targetEl) ->
-                                val cur = (existingObtain?.get(wKey) as? JsonPrimitive)?.intOrNull ?: 0
-                                val want = (targetEl as? JsonPrimitive)?.intOrNull ?: 8
-                                JsonPrimitive(maxOf(cur, want))
-                            })
-
-                            // 1. Soul Knight Forge Table & Cellar Weapon Codex read $.object2ObtainTime!
-                            doc = rustCore.mergeJsonPreset(
-                                doc,
-                                "$.object2ObtainTime",
-                                smartObtain,
-                                overwriteExisting = true
-                            )
-
-                            // 2. Also keep StatisticsData.WeaponGameStatisticData._weaponUsedTimes in sync
-                            if (weaponStat != null) {
-                                doc = rustCore.mergeJsonPreset(
-                                    doc,
-                                    "$.StatisticsData.WeaponGameStatisticData._weaponUsedTimes",
-                                    smartUsed,
-                                    overwriteExisting = true
-                                )
                             } else {
-                                val newWeaponStat = JsonObject(
-                                    mapOf(
-                                        "\$type" to JsonPrimitive("GameStatisticSystem.WeaponGameStatisticData"),
-                                        "_weaponUsedTimes" to smartUsed
-                                    )
-                                )
-                                doc = rustCore.patchJsonPath(
-                                    doc,
-                                    "$.StatisticsData.WeaponGameStatisticData",
-                                    newWeaponStat
-                                )
+                                patch.setAll("$.heroUnlock", JsonPrimitive(true))
                             }
-                            notes += "${forgePreset.size} vũ khí Bàn Rèn & Sổ tay (object2ObtainTime + _weaponUsedTimes ≥ 8)"
+
                         }
-                    }
+                        if (plan.maxHeroLevels) {
+                            val lvl = plan.heroLevelTarget.coerceIn(1, 7) // True Soul Knight max level = 7
+                            val curLevels = parsedGame.get("heroLevel") as? JsonObject
+                            if (curLevels != null) {
+                                val patchedLevels = JsonObject(curLevels.mapValues { (k, el) ->
+                                    val cur = (el as? JsonPrimitive)?.intOrNull ?: 0
+                                    if (!hasHeroFilter || k in heroFilter) {
+                                        JsonPrimitive(maxOf(cur, lvl).coerceAtMost(7))
+                                    } else {
+                                        el
+                                    }
+                                })
+                                patch.set("$.heroLevel", patchedLevels)
+                            } else if (!hasHeroFilter) {
+                                patch.setAll("$.heroLevel", JsonPrimitive(lvl))
+                            }
 
-                    if (plan.unlockAllGameModes) {
-                        val levelStat = statData?.get("LevelGameStatisticData") as? JsonObject
-
-                        fun smartMaxIntMap(presetKey: String, existingObj: JsonObject?): JsonObject? {
-                            val presetObj = presets[presetKey] as? JsonObject ?: return null
-                            return JsonObject(presetObj.mapValues { (k, v) ->
-                                val cur = (existingObj?.get(k) as? JsonPrimitive)?.intOrNull ?: 0
-                                val want = (v as? JsonPrimitive)?.intOrNull ?: 1
-                                JsonPrimitive(maxOf(cur, want))
-                            })
                         }
+                        if (plan.unlockSkins) {
+                            val skinLockObj = parsedGame.get("skinLock") as? JsonObject
+                            when {
+                                plan.gemSkinsOnly && skinLockObj != null -> {
+                                    // No-IAP mode: ONLY unlock gem-purchasable skins (Value > 1), skip paid/negative & special (0)
 
-                        val enterMerged = smartMaxIntMap(
-                            "mode_unlock_enter_times",
-                            levelStat?.get("_enterDungeonTimes") as? JsonObject
-                        )
-                        val finishMerged = smartMaxIntMap(
-                            "mode_unlock_finish_times",
-                            levelStat?.get("_finishDungeonTimes") as? JsonObject
-                        )
-                        val highestMerged = smartMaxIntMap(
-                            "mode_unlock_highest_level",
-                            levelStat?.get("_highestLevelArrived") as? JsonObject
-                        )
-                        val curBadass = (levelStat?.get("_enterBadAssTimes") as? JsonPrimitive)?.intOrNull ?: 0
+                                    val gemOnlyLock = JsonObject(skinLockObj.mapValues { (heroKey, arrEl) ->
+                                        if (hasHeroFilter && heroKey !in heroFilter) return@mapValues arrEl
+                                        val arr = arrEl as? JsonArray ?: return@mapValues arrEl
+                                        JsonArray(arr.map { entryEl ->
+                                            val obj = entryEl as? JsonObject ?: return@map entryEl
+                                            val curVal = (obj["Value"] as? JsonPrimitive)?.intOrNull
+                                            if (curVal != null && curVal > 1) {
 
-                        if (levelStat != null) {
-                            enterMerged?.let {
-                                doc = rustCore.mergeJsonPreset(doc, "$.StatisticsData.LevelGameStatisticData._enterDungeonTimes", it, overwriteExisting = true)
-                            }
-                            finishMerged?.let {
-                                doc = rustCore.mergeJsonPreset(doc, "$.StatisticsData.LevelGameStatisticData._finishDungeonTimes", it, overwriteExisting = true)
-                            }
-                            highestMerged?.let {
-                                doc = rustCore.mergeJsonPreset(doc, "$.StatisticsData.LevelGameStatisticData._highestLevelArrived", it, overwriteExisting = true)
-                            }
-                            doc = rustCore.patchJsonPath(
-                                doc,
-                                "$.StatisticsData.LevelGameStatisticData._enterBadAssTimes",
-                                JsonPrimitive(maxOf(curBadass, 1))
-                            )
-                        } else {
-                            val newLevelStat = JsonObject(
-                                buildMap {
-                                    put("\$type", JsonPrimitive("GameStatisticSystem.LevelGameStatisticData"))
-                                    put("_enterDungeonTimes", enterMerged ?: JsonObject(emptyMap()))
-                                    put("_finishDungeonTimes", finishMerged ?: JsonObject(emptyMap()))
-                                    put("_highestLevelArrived", highestMerged ?: JsonObject(emptyMap()))
-                                    put("_enterBadAssTimes", JsonPrimitive(1))
+                                                JsonObject(obj + ("Value" to JsonPrimitive(1)))
+                                            } else {
+                                                obj
+                                            }
+                                        })
+                                    })
+                                    patch.set("$.skinLock", gemOnlyLock)
+
                                 }
-                            )
-                            doc = rustCore.patchJsonPath(doc, "$.StatisticsData.LevelGameStatisticData", newLevelStat)
+                                plan.skipRestrictedSkins && skinLockObj != null -> {
+
+                                    val safeSkinLock = JsonObject(skinLockObj.mapValues { (heroKey, arrEl) ->
+                                        if (hasHeroFilter && heroKey !in heroFilter) return@mapValues arrEl
+                                        val arr = arrEl as? JsonArray ?: return@mapValues arrEl
+                                        JsonArray(arr.map { entryEl ->
+                                            val obj = entryEl as? JsonObject ?: return@map entryEl
+                                            val curVal = (obj["Value"] as? JsonPrimitive)?.intOrNull
+                                            if (curVal == null || curVal == 0 || curVal <= -6) {
+
+                                                obj
+                                            } else {
+                                                JsonObject(obj + ("Value" to JsonPrimitive(1)))
+                                            }
+                                        })
+                                    })
+                                    patch.set("$.skinLock", safeSkinLock)
+
+                                }
+                                hasHeroFilter && skinLockObj != null -> {
+                                    val filteredSkinLock = JsonObject(skinLockObj.mapValues { (heroKey, arrEl) ->
+                                        if (heroKey !in heroFilter) return@mapValues arrEl
+                                        val arr = arrEl as? JsonArray ?: return@mapValues arrEl
+                                        JsonArray(arr.map { entryEl ->
+                                            val obj = entryEl as? JsonObject ?: return@map entryEl
+                                            if ("Value" in obj) JsonObject(obj + ("Value" to JsonPrimitive(1))) else obj
+                                        })
+                                    })
+                                    patch.set("$.skinLock", filteredSkinLock)
+
+                                }
+                                else -> {
+                                    patch.setPairs("$.skinLock", JsonPrimitive(1))
+
+                                }
+                            }
+                        }
+                        if (plan.unlockSkills) {
+                            if (hasHeroFilter) {
+                                val skillObj = parsedGame.get("heroSkillUnlock") as? JsonObject
+                                if (skillObj != null) {
+                                    val filteredSkills = JsonObject(skillObj.mapValues { (heroKey, arrEl) ->
+                                        if (heroKey !in heroFilter) return@mapValues arrEl
+                                        val arr = arrEl as? JsonArray ?: return@mapValues arrEl
+                                        JsonArray(arr.map { entryEl ->
+                                            val obj = entryEl as? JsonObject ?: return@map entryEl
+                                            if ("Value" in obj) JsonObject(obj + ("Value" to JsonPrimitive(true))) else obj
+                                        })
+                                    })
+                                    patch.set("$.heroSkillUnlock", filteredSkills)
+                                }
+
+                            } else {
+                                patch.setPairs("$.heroSkillUnlock", JsonPrimitive(true))
+
+                            }
+                        }
+                        if (plan.unlockPets) {
+                            patch.setAll("$.petUnlock", JsonPrimitive(true))
+
+                        }
+                        if (plan.enableRebornCard) {
+                            patch.set("$.rebornCard", JsonPrimitive(true))
+
+                        }
+                        if (plan.maxRoomObjects) {
+                            presets["room_objects_max"]?.let { p ->
+                                patch.merge("$.roomObjectLevel", p, overwriteExisting = true)
+
+                            }
+                        }
+                        patch.applyGameCurrencies(plan)
+                        if (plan.unlockAllGameModes) {
+                            val curTut = (parsedGame.get("hasTutorial") as? JsonPrimitive)?.intOrNull ?: 0
+                            val curFirstRoom = (parsedGame.get("firstInRoom") as? JsonPrimitive)?.intOrNull ?: 0
+                            val curTotalIdx = (parsedGame.get("totalIndex") as? JsonPrimitive)?.intOrNull ?: 0
+                            patch.set("$.hasTutorial", JsonPrimitive(maxOf(curTut, 1)))
+                            patch.set("$.firstInRoom", JsonPrimitive(maxOf(curFirstRoom, 20)))
+                            patch.set("$.totalIndex", JsonPrimitive(maxOf(curTotalIdx, 15)))
                         }
 
-                        presets["mode_unlock_recorded_events"]?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.recordedEvents", p, overwriteExisting = false)
-                        }
-                        presets["mode_unlock_pass_info"]?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.passInfo", p, overwriteExisting = false)
-                        }
-                        notes += "mở khóa tất cả chế độ chơi (Badass, Boss Rush, Cội Nguồn, Ma Trận, Tier 1-3 & 13 phòng sảnh)"
+                        val minified = validateAndMinifyJson(patch.result().toString(), "game.data")
+                        val encoded = encryptAndVerifyRoundTrip(profile, "sk_xor", minified, raw, "game.data")
+                        batch.putJson(gamePath, encoded, patch.original, patch.result())
+
+                        formatSyncer.syncGameDataToPlayerPrefs(
+                            gameJsonText = minified,
+                            profile = profile,
+                            packageName = scan.packageName,
+                            currentFilePath = gamePath,
+                            forcedAccountUid = scan.selectedUid,
+                            scope = GamePrefsScope.Quick(plan, parsedGame),
+                            readPrefs = batch::read,
+                            writePrefs = { path, bytes -> batch.put(path, bytes) }
+                        ).getOrThrow()
+
                     }
-
-                    val minified = validateAndMinifyJson(doc, fileName)
-                    val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
-                    val snap = rootBackend.writeBytesTransactional(statPath, encoded, null, createRollback = true).getOrThrow()
-                    if (snap != null) rollbacks += RollbackEntry(statPath, snap.absolutePath)
-                    updatedCount++
-                    logStep("✓ $fileName: ${notes.joinToString(", ")}")
                 }
             }
 
-            // Step 5: season_data_<UID>_.data(.new)
-            if (plan.touchesSeasonData) {
-                val seasonPath = t.seasonFile
-                if (seasonPath == null) {
-                    logStep("[!] Bỏ qua season_data (chưa có tệp)")
-                } else {
-                    val fileName = File(seasonPath).name
-                    val isModern = isModernPath(seasonPath)
-                    val codec = if (isModern) "sk_aes_v2" else "sk_des_default"
-                    logStep("Đang xử lý $fileName...")
-                    val raw = rootBackend.readBytes(seasonPath).getOrThrow()
-                    var doc = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
-                    val parsedSeason = runCatching { json.parseToJsonElement(doc) as? JsonObject }.getOrNull()
-                    val notes = mutableListOf<String>()
+            suspend fun patchItems(batch: SaveDraft, flags: MutableMap<String, Int>) {
+                // Step 2: item_data_<UID>_.data(.new)
+                if (plan.touchesItemData) {
+                    val itemPath = t.itemFile
+                    if (itemPath != null) {
+                        val fileName = File(itemPath).name
+                        val isModern = isModernPath(itemPath)
+                        val codec = if (isModern) "sk_aes_v2" else "sk_des_default"
 
-                    if (plan.editSeasonCoins) {
-                        val c = plan.seasonCoinsValue.coerceIn(0L, 99_999_999L)
-                        val existingCum = (parsedSeason?.get("cumulativeCoinCount") as? JsonPrimitive)?.longOrNull ?: 0L
-                        doc = rustCore.patchJsonPath(doc, "$.coin", JsonPrimitive(c))
-                        doc = rustCore.patchJsonPath(doc, "$.cumulativeCoinCount", JsonPrimitive(maxOf(existingCum, c)))
-                        notes += "$c Xu mùa giải"
-                    }
-                    if (plan.fullSeasonChipsAndSkills) {
-                        val chipKey = if (isModern) "season_chips_modern" else "season_chips_legacy"
-                        val chipPreset = presets[chipKey]
-                        chipPreset?.let { p ->
-                            doc = rustCore.mergeJsonPreset(
-                                doc,
-                                "$.chips",
-                                p,
-                                overwriteExisting = true,
-                                dedupeKey = "chipName"
-                            )
-                        }
-                        for (skillField in listOf(
-                            "$.hasUnlockTroop2SkillHaste",
-                            "$.hasUnlockTroop2SkillFrostBurst",
-                            "$.hasUnlockTroop2SkillShield",
-                            "$.hasUnlockTroop2SkillPowerUp",
-                            "$.hasUnlockTroop2SkillBonus"
-                        )) {
-                            doc = rustCore.patchJsonPath(doc, skillField, JsonPrimitive(true))
-                        }
-                        val chipCnt = (chipPreset as? JsonArray)?.size ?: 20
-                        notes += "$chipCnt Chip Lv.10 + kỹ năng mùa giải"
-                    }
-                    if (plan.unlockAllGameModes) {
-                        val curMecha = (parsedSeason?.get("mechaUnlockProgress") as? JsonPrimitive)?.intOrNull ?: 0
-                        val curTroopDiff = (parsedSeason?.get("troop2UnlockedDifficulty") as? JsonPrimitive)?.intOrNull ?: 0
-                        doc = rustCore.patchJsonPath(doc, "$.mechaUnlockProgress", JsonPrimitive(maxOf(curMecha, 1)))
-                        doc = rustCore.patchJsonPath(doc, "$.troop2UnlockedDifficulty", JsonPrimitive(maxOf(curTroopDiff, 3)))
-                        notes += "mở tiến độ & độ khó Mùa giải"
-                    }
+                        val raw = batch.read(itemPath)
+                        val source = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                        val patch = ShardPatch(source)
+                        val parsedItem = patch.original
 
-                    val minified = validateAndMinifyJson(doc, fileName)
-                    val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
-                    val snap = rootBackend.writeBytesTransactional(seasonPath, encoded, null, createRollback = true).getOrThrow()
-                    if (snap != null) rollbacks += RollbackEntry(seasonPath, snap.absolutePath)
-                    updatedCount++
-                    logStep("✓ $fileName: ${notes.joinToString(", ")}")
+                        patch.applyMaterials(plan, presets["materials_all"] as? JsonObject)
+                        if (plan.fullSeeds) {
+                            val baseSeeds = presets["seeds_all"] as? JsonObject
+                            val curSeeds = parsedItem.get("seeds") as? JsonObject
+                            if (baseSeeds != null) {
+                                val qty = plan.seedQty.coerceIn(1, 99_999)
+                                val scaled = JsonObject(baseSeeds.mapValues { (k, _) ->
+                                    val cur = (curSeeds?.get(k) as? JsonPrimitive)?.intOrNull ?: 0
+                                    JsonPrimitive(maxOf(cur, qty))
+                                })
+                                patch.merge("$.seeds", scaled, overwriteExisting = true)
+
+                            }
+                        }
+                        if (plan.fullBlueprints) {
+                            val bpKey = if (isModern) "blueprints_modern" else "blueprints_legacy"
+                            presets[bpKey]?.let { p ->
+                                patch.merge("$.blueprints", p, overwriteExisting = true)
+
+                            }
+                        }
+                        if (plan.fullTickets) {
+                            patch.applyTicketMaterials(plan, presets["materials_all"] as? JsonObject)
+                            val baseTickets = presets["token_tickets_all"] as? JsonObject
+                            val curTickets = parsedItem.get("tokenTickets") as? JsonObject
+                            if (baseTickets != null) {
+                                val qty = plan.ticketQty.coerceIn(1, 99_999)
+                                val scaled = JsonObject(baseTickets.mapValues { (k, _) ->
+                                    val cur = (curTickets?.get(k) as? JsonPrimitive)?.intOrNull ?: 0
+                                    JsonPrimitive(maxOf(cur, qty))
+                                })
+                                patch.merge("$.tokenTickets", scaled, overwriteExisting = true)
+                            }
+                            presets["special_tickets_all"]?.let { p ->
+                                patch.merge("$.specialTickets", p, overwriteExisting = false)
+                            }
+
+                        }
+                        if (plan.unlockGardenAndMoto) {
+                            presets["item_unlock_all"]?.let { p ->
+                                patch.merge("$.itemUnlock", p, overwriteExisting = false)
+                            }
+                            presets["hand_styles_all"]?.let { p ->
+                                patch.merge("$.handStyleIndexList", p, overwriteExisting = false)
+                            }
+
+                        }
+                        if (plan.fullMythicWeapons) {
+                            val mythicPreset = presets["mythic_weapons_all"] as? JsonArray
+                            if (mythicPreset != null) {
+                                val cleanedMythics = normalizeAndMergeMythicWeapons(
+                                    existing = parsedItem.get("mythicWeapons") as? JsonArray,
+                                    preset = mythicPreset
+                                )
+                                patch.set("$.mythicWeapons", cleanedMythics)
+
+                            }
+                        }
+                        if (plan.fullJewelry) {
+                            val jKey = if (isModern) "jewelry_modern" else "jewelry_legacy"
+                            presets[jKey]?.let { p ->
+                                patch.merge("$.jewelryData", p, overwriteExisting = true)
+
+                            }
+                        }
+                        val minified = validateAndMinifyJson(patch.result().toString(), fileName)
+                        val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
+                        batch.putJson(itemPath, encoded, patch.original, patch.result())
+                    }
                 }
             }
 
-            // Step 6: escape_season_data_<UID>_.data(.new)
-            if (plan.touchesEscapeSeasonData) {
-                val existingEscPath = t.escapeSeasonFile
-                val shouldAutoCreate = existingEscPath == null && plan.autoCreateMissingModeFiles && scan.selectedUid.isNotBlank()
-                val escPath = existingEscPath ?: if (shouldAutoCreate) {
-                    val ext = if (scan.preferModernFormat) ".data.new" else ".data"
-                    "${scan.filesDir}/escape_season_data_${scan.selectedUid}_$ext"
-                } else null
+            suspend fun patchEvolution(batch: SaveDraft, flags: MutableMap<String, Int>) {
+                // Step 3: weapon_evolution_data_<UID>_.data(.new)
+                if (plan.fullWeaponEvolutions) {
+                    val wePath = t.weaponEvolutionFile
+                    if (wePath != null) {
+                        val fileName = File(wePath).name
+                        val codec = if (isModernPath(wePath)) "sk_aes_v2" else "sk_des_default"
 
-                if (escPath == null) {
-                    logStep("[!] Bỏ qua escape_season_data (chưa có tệp — bật 'Tự tạo file chế độ' hoặc vào Đảo Điên 1 lần)")
-                } else {
-                    val fileName = File(escPath).name
-                    val codec = if (isModernPath(escPath)) "sk_aes_v2" else "sk_des_default"
-                    logStep(if (shouldAutoCreate) "Đang tự khởi tạo $fileName mới chuẩn 8.8.1..." else "Đang xử lý $fileName...")
-                    val raw = if (shouldAutoCreate) ByteArray(0) else rootBackend.readBytes(escPath).getOrThrow()
-                    var doc = if (shouldAutoCreate) {
-                        MINIMAL_ESCAPE_TEMPLATE
-                    } else {
-                        rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                        val raw = batch.read(wePath)
+                        val source = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                        val patch = ShardPatch(source)
+                        val wePreset = presets["weapon_evolutions_all"]
+                        wePreset?.let { p ->
+                            patch.merge("$.weapons", p, overwriteExisting = true)
+                        }
+                        val minified = validateAndMinifyJson(patch.result().toString(), fileName)
+                        val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
+                        batch.putJson(wePath, encoded, patch.original, patch.result())
                     }
-                    val parsedEsc = runCatching { json.parseToJsonElement(doc) as? JsonObject }.getOrNull()
-                    val notes = mutableListOf<String>()
-                    if (shouldAutoCreate) notes += "tạo mới chuẩn 8.8.1"
-
-                    if (plan.editEscapeMoney) {
-                        val m = plan.escapeMoneyValue.coerceIn(0L, 99_999_999L)
-                        val existingEarned = (parsedEsc?.get("totalIronMoneyEarned") as? JsonPrimitive)?.longOrNull ?: 0L
-                        doc = rustCore.patchJsonPath(doc, "$.money", JsonPrimitive(m))
-                        doc = rustCore.patchJsonPath(doc, "$.totalIronMoneyEarned", JsonPrimitive(maxOf(existingEarned, m)))
-                        notes += "$m Tiền sắt"
-                    }
-                    if (plan.expandEscapeStorage) {
-                        // Never shrink an already larger container to avoid losing items stored in higher slot indices
-                        val curBag = ((parsedEsc?.get("playerBag") as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
-                        val curWarehouse = ((parsedEsc?.get("warehouse") as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
-                        val curSafe = ((parsedEsc?.get("safeSlots") as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
-                        val targetBag = maxOf(curBag, 70)
-                        val targetWarehouse = maxOf(curWarehouse, 320)
-                        val targetSafe = maxOf(curSafe, 2)
-                        doc = rustCore.patchJsonPath(doc, "$.playerBag.slotCount", JsonPrimitive(targetBag))
-                        doc = rustCore.patchJsonPath(doc, "$.warehouse.slotCount", JsonPrimitive(targetWarehouse))
-                        doc = rustCore.patchJsonPath(doc, "$.safeSlots.slotCount", JsonPrimitive(targetSafe))
-                        notes += "túi $targetBag / kho $targetWarehouse / két $targetSafe"
-                    }
-                    if (plan.unlockEscapeMapsAndBase) {
-                        doc = rustCore.patchJsonPath(doc, "$.hasEscapedTutorial", JsonPrimitive(true))
-                        val curTalisman = ((parsedEsc?.get("talismanSlots") as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 1
-                        if (curTalisman < 4) {
-                            doc = rustCore.patchJsonPath(doc, "$.talismanSlots.slotCount", JsonPrimitive(4))
-                        }
-                        // Ensure deathBox is never null (prevents NullReferenceException on older templates)
-                        if (parsedEsc?.get("deathBox") !is JsonObject) {
-                            doc = rustCore.patchJsonPath(doc, "$.deathBox", json.parseToJsonElement(DEFAULT_ESCAPE_DEATHBOX_JSON))
-                        }
-                        val escScenes = presets["escape_scenes_all"]
-                        escScenes?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.visitedEscapeSceneNames", p, overwriteExisting = false)
-                        }
-                        val escBeacons = presets["escape_beacons_all"]
-                        escBeacons?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.activatedBeacons", p, overwriteExisting = false)
-                        }
-                        val escHeroes = presets["escape_heroes_all"]
-                        escHeroes?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.unlockedHeroes", p, overwriteExisting = false)
-                            doc = rustCore.mergeJsonPreset(doc, "$.rescuedHeroes", p, overwriteExisting = false)
-                        }
-                        val escNpcs = presets["escape_npcs_all"]
-                        escNpcs?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.rescuedNpcIds", p, overwriteExisting = false)
-                        }
-                        val presetBuildings = presets["escape_buildings_max"] as? JsonArray
-                        if (presetBuildings != null) {
-                            val curBuildings = (parsedEsc?.get("buildings") as? JsonArray)
-                                ?.mapNotNull { it as? JsonObject }
-                                ?.associateBy { (it["buildingName"] as? JsonPrimitive)?.content.orEmpty() }
-                                .orEmpty()
-                            val smartBuildings = JsonArray(presetBuildings.map { el ->
-                                val obj = el as? JsonObject ?: return@map el
-                                val bName = (obj["buildingName"] as? JsonPrimitive)?.content.orEmpty()
-                                val wantLvl = (obj["level"] as? JsonPrimitive)?.intOrNull ?: 1
-                                val curLvl = (curBuildings[bName]?.get("level") as? JsonPrimitive)?.intOrNull ?: 0
-                                JsonObject(obj + ("level" to JsonPrimitive(maxOf(curLvl, wantLvl))) + ("initialized" to JsonPrimitive(true)))
-                            })
-                            doc = rustCore.mergeJsonPreset(doc, "$.buildings", smartBuildings, overwriteExisting = true, dedupeKey = "buildingName")
-                        }
-                        val escUpgrades = presets["escape_upgrade_blueprints_all"]
-                        escUpgrades?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.upgradeBlueprints", p, overwriteExisting = true, dedupeKey = "id")
-                        }
-                        val sCnt = (escScenes as? JsonArray)?.size ?: 6
-                        val bCnt = (escBeacons as? JsonArray)?.size ?: 4
-                        val hCnt = (escHeroes as? JsonArray)?.size ?: 41
-                        val nCnt = (escNpcs as? JsonArray)?.size ?: 2
-                        val bldCnt = presetBuildings?.size ?: 7
-                        val ugCnt = (escUpgrades as? JsonArray)?.size ?: 22
-                        notes += "$sCnt bản đồ, $bCnt trụ, $hCnt tướng, $nCnt NPC, $bldCnt công trình & $ugCnt nâng cấp Đảo Điên"
-                    }
-                    if (plan.unlockEscapeCraftBlueprints) {
-                        val craftBps = presets["escape_craft_blueprints_all"]
-                        craftBps?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.unlockedCraftBlueprintIds", p, overwriteExisting = false)
-                            val craftCnt = (p as? JsonArray)?.size ?: 83
-                            notes += "$craftCnt bản vẽ chế tạo Workshop Đảo Điên"
-                        }
-                    }
-
-                    val minified = validateAndMinifyJson(doc, fileName)
-                    val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
-                    val snap = rootBackend.writeBytesTransactional(escPath, encoded, null, createRollback = !shouldAutoCreate).getOrThrow()
-                    if (shouldAutoCreate) {
-                        rollbacks += RollbackEntry(escPath, "", createdNew = true)
-                        createdPrefsFlags["${scan.selectedUid}_has_escape_season_data"] = 1
-                    } else if (snap != null) {
-                        rollbacks += RollbackEntry(escPath, snap.absolutePath)
-                    }
-                    updatedCount++
-                    logStep("✓ $fileName: ${notes.joinToString(", ")}")
                 }
             }
 
-            // Step 7: monsrise_data_<UID>_.data(.new)
-            if (plan.touchesMonsriseData) {
-                val existingMonsPath = t.monsriseFile
-                val shouldAutoCreate = existingMonsPath == null && plan.autoCreateMissingModeFiles && scan.selectedUid.isNotBlank()
-                val monsPath = existingMonsPath ?: if (shouldAutoCreate) {
-                    val ext = if (scan.preferModernFormat) ".data.new" else ".data"
-                    "${scan.filesDir}/monsrise_data_${scan.selectedUid}_$ext"
-                } else null
+            suspend fun patchStatistics(batch: SaveDraft, flags: MutableMap<String, Int>) {
+                // Step 4: statistic_<UID>_.data(.new) -> Forge Table + Game Mode / Lobby / Tier Unlocks
+                if (plan.touchesStatisticData) {
+                    val statPath = t.statisticFile
+                    if (statPath != null) {
+                        val fileName = File(statPath).name
+                        val codec = if (isModernPath(statPath)) "sk_aes_v2" else "sk_des_statistic"
 
-                if (monsPath == null) {
-                    logStep("[!] Bỏ qua monsrise_data (chưa có tệp — bật 'Tự tạo file chế độ' hoặc vào Đấu trường Quái vật 1 lần)")
-                } else {
-                    val fileName = File(monsPath).name
-                    val codec = if (isModernPath(monsPath)) "sk_aes_v2" else "sk_des_default"
-                    logStep(if (shouldAutoCreate) "Đang tự khởi tạo $fileName mới chuẩn 8.8.1..." else "Đang xử lý $fileName...")
-                    val raw = if (shouldAutoCreate) ByteArray(0) else rootBackend.readBytes(monsPath).getOrThrow()
-                    var doc = if (shouldAutoCreate) {
-                        MINIMAL_MONSRISE_TEMPLATE
-                    } else {
-                        rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
-                    }
-                    val parsedMons = runCatching { json.parseToJsonElement(doc) as? JsonObject }.getOrNull()
-                    val notes = mutableListOf<String>()
-                    if (shouldAutoCreate) notes += "tạo mới chuẩn 8.8.1"
+                        val raw = batch.read(statPath)
+                        val source = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                        val patch = ShardPatch(source)
+                        val parsedRoot = patch.original
+                        if (plan.unlockAllForgeWeapons) {
+                            val preset = requireNotNull(presets["forge_weapons_all"] as? JsonObject)
+                            val result = parsedRoot.withForgeWeapons(preset)
+                            patch.set("$.object2ObtainTime", result.getValue("object2ObtainTime"))
+                            patch.set("$.StatisticsData", result.getValue("StatisticsData"))
+                        }
 
-                    if (plan.fullMonsterRise) {
-                        val monsPreset = presets["monsrise_monsters_all"]
-                        monsPreset?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.CollectedMonsters", p, overwriteExisting = true)
+                        if (plan.unlockAllGameModes) {
+                            patch.applyModeProgress(presets)
                         }
-                        val embPreset = presets["monsrise_emblems_all"]
-                        embPreset?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.CollectedEmblems", p, overwriteExisting = true)
-                        }
-                        val mCnt = (monsPreset as? JsonObject)?.size ?: 25
-                        val eCnt = (embPreset as? JsonObject)?.size ?: 35
-                        notes += "$mCnt Quái vật Lv.5 & $eCnt Ấn ký Lv.8"
-                    }
-                    if (plan.fullMonsterRise || plan.unlockAllGameModes) {
-                        val stagesPreset = presets["monsrise_unlocked_contents_all"]
-                        stagesPreset?.let { p ->
-                            doc = rustCore.mergeJsonPreset(doc, "$.unlockedContents", p, overwriteExisting = false)
-                        }
-                        val curPve = (parsedMons?.get("pveGameTimes") as? JsonPrimitive)?.intOrNull ?: 0
-                        doc = rustCore.patchJsonPath(doc, "$.pveGameTimes", JsonPrimitive(maxOf(curPve, 1)))
-                        val stCnt = (stagesPreset as? JsonArray)?.size ?: 28
-                        notes += "$stCnt màn/nội dung Đấu trường Quái vật"
-                    }
 
-                    val minified = validateAndMinifyJson(doc, fileName)
-                    val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
-                    val snap = rootBackend.writeBytesTransactional(monsPath, encoded, null, createRollback = !shouldAutoCreate).getOrThrow()
-                    if (shouldAutoCreate) {
-                        rollbacks += RollbackEntry(monsPath, "", createdNew = true)
-                        createdPrefsFlags["${scan.selectedUid}_has_monsrise_data"] = 1
-                    } else if (snap != null) {
-                        rollbacks += RollbackEntry(monsPath, snap.absolutePath)
+                        val minified = validateAndMinifyJson(patch.result().toString(), fileName)
+                        val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
+                        batch.putJson(statPath, encoded, patch.original, patch.result())
                     }
-                    updatedCount++
-                    logStep("✓ $fileName: ${notes.joinToString(", ")}")
                 }
             }
 
-            // Step 8: misc_data_<UID>_.data(.new) -> 11 Kill Effects
-            if (plan.fullKillEffects) {
-                val existingMiscPath = t.miscFile
-                val shouldAutoCreate = existingMiscPath == null && plan.autoCreateMissingModeFiles && scan.selectedUid.isNotBlank()
-                val miscPath = existingMiscPath ?: if (shouldAutoCreate) {
-                    val ext = if (scan.preferModernFormat) ".data.new" else ".data"
-                    "${scan.filesDir}/misc_data_${scan.selectedUid}_$ext"
-                } else null
+            suspend fun patchSeason(batch: SaveDraft, flags: MutableMap<String, Int>) {
+                // Step 5: season_data_<UID>_.data(.new)
+                if (plan.touchesSeasonData) {
+                    val seasonPath = t.seasonFile
+                    if (seasonPath != null) {
+                        val fileName = File(seasonPath).name
+                        val isModern = isModernPath(seasonPath)
+                        val codec = if (isModern) "sk_aes_v2" else "sk_des_default"
 
-                if (miscPath == null) {
-                    logStep("[!] Bỏ qua misc_data (chưa có tệp)")
-                } else {
-                    val fileName = File(miscPath).name
-                    val codec = if (isModernPath(miscPath)) "sk_aes_v2" else "sk_des_default"
-                    logStep(if (shouldAutoCreate) "Đang tự khởi tạo $fileName mới..." else "Đang xử lý $fileName...")
-                    val raw = if (shouldAutoCreate) ByteArray(0) else rootBackend.readBytes(miscPath).getOrThrow()
-                    var doc = if (shouldAutoCreate) {
-                        MINIMAL_MISC_TEMPLATE
-                    } else {
-                        rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                        val raw = batch.read(seasonPath)
+                        val source = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                        val patch = ShardPatch(source)
+                        val parsedSeason = patch.original
+
+                        if (plan.editSeasonCoins) {
+                            val c = checkNotNull(plan.seasonCoinsValue).coerceIn(0L, 99_999_999L)
+                            val existingCum = (parsedSeason.get("cumulativeCoinCount") as? JsonPrimitive)?.longOrNull ?: 0L
+                            patch.set("$.coin", JsonPrimitive(c))
+                            patch.set("$.cumulativeCoinCount", JsonPrimitive(maxOf(existingCum, c)))
+
+                        }
+                        if (plan.fullSeasonChipsAndSkills) {
+                            val chipKey = if (isModern) "season_chips_modern" else "season_chips_legacy"
+                            val chipPreset = presets[chipKey]
+                            chipPreset?.let { p ->
+                                patch.merge("$.chips",
+                                    p,
+                                    overwriteExisting = true,
+                                    dedupeKey = "chipName"
+                                )
+                            }
+                            for (skillField in listOf(
+                                "$.hasUnlockTroop2SkillHaste",
+                                "$.hasUnlockTroop2SkillFrostBurst",
+                                "$.hasUnlockTroop2SkillShield",
+                                "$.hasUnlockTroop2SkillPowerUp",
+                                "$.hasUnlockTroop2SkillBonus"
+                            )) {
+                                patch.set(skillField, JsonPrimitive(true))
+                            }
+
+                        }
+                        if (plan.unlockAllGameModes) {
+                            val curMecha = (parsedSeason.get("mechaUnlockProgress") as? JsonPrimitive)?.intOrNull ?: 0
+                            val curTroopDiff = (parsedSeason.get("troop2UnlockedDifficulty") as? JsonPrimitive)?.intOrNull ?: 0
+                            patch.set("$.mechaUnlockProgress", JsonPrimitive(maxOf(curMecha, 1)))
+                            patch.set("$.troop2UnlockedDifficulty", JsonPrimitive(maxOf(curTroopDiff, 3)))
+
+                        }
+
+                        val minified = validateAndMinifyJson(patch.result().toString(), fileName)
+                        val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
+                        batch.putJson(seasonPath, encoded, patch.original, patch.result())
                     }
-                    val kePreset = presets["kill_effects_all"]
-                    kePreset?.let { p ->
-                        doc = rustCore.mergeJsonPreset(doc, "$.unlockedKillEffectIds", p, overwriteExisting = false)
-                    }
-                    val minified = validateAndMinifyJson(doc, fileName)
-                    val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
-                    val snap = rootBackend.writeBytesTransactional(miscPath, encoded, null, createRollback = !shouldAutoCreate).getOrThrow()
-                    if (shouldAutoCreate) {
-                        rollbacks += RollbackEntry(miscPath, "", createdNew = true)
-                        createdPrefsFlags["${scan.selectedUid}_has_misc_data"] = 1
-                    } else if (snap != null) {
-                        rollbacks += RollbackEntry(miscPath, snap.absolutePath)
-                    }
-                    updatedCount++
-                    val keCnt = (kePreset as? JsonArray)?.size ?: 11
-                    logStep("✓ $fileName: mở full $keCnt hiệu ứng kết liễu")
                 }
+            }
+
+            suspend fun patchEscape(batch: SaveDraft, flags: MutableMap<String, Int>) {
+                // Step 6: escape_season_data_<UID>_.data(.new)
+                if (plan.touchesEscapeSeasonData) {
+                    val existingEscPath = t.escapeSeasonFile
+                    val shouldAutoCreate = existingEscPath == null && plan.autoCreateMissingModeFiles && scan.selectedUid.isNotBlank()
+                    val escPath = existingEscPath ?: if (shouldAutoCreate) {
+                        val ext = if (scan.preferModernFormat) ".data.new" else ".data"
+                        "${scan.filesDir}/escape_season_data_${scan.selectedUid}_$ext"
+                    } else null
+
+                    if (escPath != null) {
+                        val fileName = File(escPath).name
+                        val codec = if (isModernPath(escPath)) "sk_aes_v2" else "sk_des_default"
+
+                        val raw = if (shouldAutoCreate) ByteArray(0) else batch.read(escPath)
+                        val source = if (shouldAutoCreate) {
+                            MINIMAL_ESCAPE_TEMPLATE
+                        } else {
+                            rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                        }
+                        val patch = ShardPatch(source)
+                        val parsedEsc = patch.original
+
+                        if (plan.editEscapeMoney) {
+                            val m = checkNotNull(plan.escapeMoneyValue).coerceIn(0L, 99_999_999L)
+                            val existingEarned = (parsedEsc.get("totalIronMoneyEarned") as? JsonPrimitive)?.longOrNull ?: 0L
+                            patch.set("$.money", JsonPrimitive(m))
+                            patch.set("$.totalIronMoneyEarned", JsonPrimitive(maxOf(existingEarned, m)))
+
+                        }
+                        if (plan.expandEscapeStorage) {
+                            // Never shrink an already larger container to avoid losing items stored in higher slot indices
+                            val curBag = ((parsedEsc.get("playerBag") as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
+                            val curWarehouse = ((parsedEsc.get("warehouse") as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
+                            val curSafe = ((parsedEsc.get("safeSlots") as? JsonObject)?.get("slotCount") as? JsonPrimitive)?.intOrNull ?: 0
+                            val targetBag = maxOf(curBag, 70)
+                            val targetWarehouse = maxOf(curWarehouse, 320)
+                            val targetSafe = maxOf(curSafe, 2)
+                            patch.set("$.playerBag.slotCount", JsonPrimitive(targetBag))
+                            patch.set("$.warehouse.slotCount", JsonPrimitive(targetWarehouse))
+                            patch.set("$.safeSlots.slotCount", JsonPrimitive(targetSafe))
+
+                        }
+                        if (plan.unlockEscapeMapsAndBase) {
+                            patch.set("$.hasEscapedTutorial", JsonPrimitive(true))
+                            val escScenes = presets["escape_scenes_all"]
+                            escScenes?.let { p ->
+                                patch.merge("$.visitedEscapeSceneNames", p, overwriteExisting = false)
+                            }
+                            val escBeacons = presets["escape_beacons_all"]
+                            escBeacons?.let { p ->
+                                patch.merge("$.activatedBeacons", p, overwriteExisting = false)
+                            }
+                            val escHeroes = presets["escape_heroes_all"]
+                            escHeroes?.let { p ->
+                                patch.merge("$.unlockedHeroes", p, overwriteExisting = false)
+                                patch.merge("$.rescuedHeroes", p, overwriteExisting = false)
+                            }
+                            val escNpcs = presets["escape_npcs_all"]
+                            escNpcs?.let { p ->
+                                patch.merge("$.rescuedNpcIds", p, overwriteExisting = false)
+                            }
+                            val presetBuildings = presets["escape_buildings_max"] as? JsonArray
+                            if (presetBuildings != null) {
+                                val curBuildings = (parsedEsc.get("buildings") as? JsonArray)
+                                    ?.mapNotNull { it as? JsonObject }
+                                    ?.associateBy { (it["buildingName"] as? JsonPrimitive)?.content.orEmpty() }
+                                    .orEmpty()
+                                val smartBuildings = JsonArray(presetBuildings.map { el ->
+                                    val obj = el as? JsonObject ?: return@map el
+                                    val bName = (obj["buildingName"] as? JsonPrimitive)?.content.orEmpty()
+                                    val wantLvl = (obj["level"] as? JsonPrimitive)?.intOrNull ?: 1
+                                    val curLvl = (curBuildings[bName]?.get("level") as? JsonPrimitive)?.intOrNull ?: 0
+                                    JsonObject(obj + ("level" to JsonPrimitive(maxOf(curLvl, wantLvl))) + ("initialized" to JsonPrimitive(true)))
+                                })
+                                patch.merge("$.buildings", smartBuildings, overwriteExisting = true, dedupeKey = "buildingName")
+                            }
+                            val escUpgrades = presets["escape_upgrade_blueprints_all"]
+                            escUpgrades?.let { p ->
+                                patch.merge("$.upgradeBlueprints", p, overwriteExisting = true, dedupeKey = "id")
+                            }
+
+                        }
+                        if (plan.unlockEscapeCraftBlueprints) {
+                            val craftBps = presets["escape_craft_blueprints_all"]
+                            craftBps?.let { p ->
+                                patch.merge("$.unlockedCraftBlueprintIds", p, overwriteExisting = false)
+
+                            }
+                        }
+
+                        val minified = validateAndMinifyJson(patch.result().toString(), fileName)
+                        val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
+                        batch.putJson(escPath, encoded, patch.original.takeUnless { shouldAutoCreate }, patch.result())
+                        if (shouldAutoCreate) {
+                            flags["${scan.selectedUid}_has_escape_season_data"] = 1
+                        }
+
+                    }
+                }
+            }
+
+            suspend fun patchMonsters(batch: SaveDraft, flags: MutableMap<String, Int>) {
+                // Step 7: monsrise_data_<UID>_.data(.new)
+                if (plan.touchesMonsriseData) {
+                    val existingMonsPath = t.monsriseFile
+                    val shouldAutoCreate = existingMonsPath == null && plan.autoCreateMissingModeFiles && scan.selectedUid.isNotBlank()
+                    val monsPath = existingMonsPath ?: if (shouldAutoCreate) {
+                        val ext = if (scan.preferModernFormat) ".data.new" else ".data"
+                        "${scan.filesDir}/monsrise_data_${scan.selectedUid}_$ext"
+                    } else null
+
+                    if (monsPath != null) {
+                        val fileName = File(monsPath).name
+                        val codec = if (isModernPath(monsPath)) "sk_aes_v2" else "sk_des_default"
+
+                        val raw = if (shouldAutoCreate) ByteArray(0) else batch.read(monsPath)
+                        val source = if (shouldAutoCreate) {
+                            MINIMAL_MONSRISE_TEMPLATE
+                        } else {
+                            rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                        }
+                        val patch = ShardPatch(source)
+                        val parsedMons = patch.original
+
+                        if (plan.fullMonsterRise) {
+                            val monsPreset = presets["monsrise_monsters_all"]
+                            monsPreset?.let { p ->
+                                patch.merge("$.CollectedMonsters", p, overwriteExisting = true)
+                            }
+                            val embPreset = presets["monsrise_emblems_all"]
+                            embPreset?.let { p ->
+                                patch.merge("$.CollectedEmblems", p, overwriteExisting = true)
+                            }
+
+                            val stagesPreset = presets["monsrise_unlocked_contents_all"]
+                            stagesPreset?.let { p ->
+                                patch.merge("$.unlockedContents", p, overwriteExisting = false)
+                            }
+                            val curPve = (parsedMons.get("pveGameTimes") as? JsonPrimitive)?.intOrNull ?: 0
+                            patch.set("$.pveGameTimes", JsonPrimitive(maxOf(curPve, 1)))
+
+                        }
+
+                        val minified = validateAndMinifyJson(patch.result().toString(), fileName)
+                        val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
+                        batch.putJson(monsPath, encoded, patch.original.takeUnless { shouldAutoCreate }, patch.result())
+                        if (shouldAutoCreate) {
+                            flags["${scan.selectedUid}_has_monsrise_data"] = 1
+                        }
+
+                    }
+                }
+            }
+
+            suspend fun patchMisc(batch: SaveDraft, flags: MutableMap<String, Int>) {
+                // Step 8: misc_data_<UID>_.data(.new) -> 11 Kill Effects
+                if (plan.fullKillEffects) {
+                    val existingMiscPath = t.miscFile
+                    val shouldAutoCreate = existingMiscPath == null && plan.autoCreateMissingModeFiles && scan.selectedUid.isNotBlank()
+                    val miscPath = existingMiscPath ?: if (shouldAutoCreate) {
+                        val ext = if (scan.preferModernFormat) ".data.new" else ".data"
+                        "${scan.filesDir}/misc_data_${scan.selectedUid}_$ext"
+                    } else null
+
+                    if (miscPath != null) {
+                        val fileName = File(miscPath).name
+                        val codec = if (isModernPath(miscPath)) "sk_aes_v2" else "sk_des_default"
+
+                        val raw = if (shouldAutoCreate) ByteArray(0) else batch.read(miscPath)
+                        val source = if (shouldAutoCreate) {
+                            MINIMAL_MISC_TEMPLATE
+                        } else {
+                            rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+                        }
+                        val patch = ShardPatch(source)
+                        val kePreset = presets["kill_effects_all"]
+                        kePreset?.let { p ->
+                            patch.merge("$.unlockedKillEffectIds", p, overwriteExisting = false)
+                        }
+                        val minified = validateAndMinifyJson(patch.result().toString(), fileName)
+                        val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
+                        batch.putJson(miscPath, encoded, patch.original.takeUnless { shouldAutoCreate }, patch.result())
+                        if (shouldAutoCreate) {
+                            flags["${scan.selectedUid}_has_misc_data"] = 1
+                        }
+
+                    }
+                }
+            }
+
+            // Each task owns its draft and flags. No shared map mutations, no writes before confirmation.
+            val workers = listOf(
+                ::patchGame, ::patchItems, ::patchEvolution, ::patchStatistics,
+                ::patchSeason, ::patchEscape, ::patchMonsters, ::patchMisc
+            )
+            val parts = coroutineScope {
+                workers.map { worker ->
+                    async(Dispatchers.Default) {
+                        val part = coordinator.draft(scan)
+                        val flags = linkedMapOf<String, Int>()
+                        worker(part, flags)
+                        part to flags
+                    }
+                }.awaitAll()
+            }
+            for ((part, flags) in parts) {
+                batch.append(part)
+                createdPrefsFlags.putAll(flags)
             }
 
             // Step 9: Enable playerprefs flags for any auto-created mode files
             if (createdPrefsFlags.isNotEmpty()) {
-                formatSyncer.setPrefsIntFlags(profile, scan.packageName, createdPrefsFlags)
-                    .onSuccess { res ->
-                        if (res.rollbackPath != null && rollbacks.none { it.targetPath == res.prefsPath }) {
-                            rollbacks += RollbackEntry(res.prefsPath, res.rollbackPath)
-                        }
-                        if (res.updatedKeysCount > 0) {
-                            logStep("✓ playerprefs.xml: đã bật ${res.updatedKeysCount} cờ nhận diện tệp chế độ mới")
-                        }
-                    }
+                formatSyncer.setPrefsIntFlags(profile, scan.packageName, createdPrefsFlags, readPrefs = batch::read) { path, bytes ->
+                    batch.put(path, bytes)
+                }.getOrThrow()
             }
 
-            val savedSession = if (rollbacks.isNotEmpty()) {
-                saveRollbackSession(
-                    packageName = scan.packageName,
-                    uid = scan.selectedUid,
-                    summary = "Sửa nhanh ${plan.selectedCount} mục ($updatedCount tệp)",
-                    entries = rollbacks
-                )
-            } else null
-
-            logStep("✓ Hoàn tất! Đã cập nhật, kiểm chứng giải mã ngược & xác thực byte cho $updatedCount tệp.")
-            QuickModApplyResult(
-                updatedFilesCount = updatedCount,
-                logs = logs,
-                rollbacks = rollbacks,
-                savedSession = savedSession,
-                autoBackupPath = autoBackupPath
-            )
+            if (plan.autoCreateSkdbBackup && batch.files.isNotEmpty()) {
+                t.allExisting().forEach { batch.read(it) }
+            }
+            QuickPreview(batch, plan, skipped)
         }
     }
 
-    suspend fun rollbackBatch(
-        packageName: String,
-        rollbacks: List<RollbackEntry>
-    ): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun applyPreview(preview: QuickPreview): Result<QuickModApplyResult> = withContext(Dispatchers.IO) {
         runCatching {
-            if (packageName.isNotBlank()) rootBackend.forceStopPackage(packageName)
-            var restored = 0
-            for (rb in rollbacks) {
-                if (rb.createdNew) {
-                    if (rootBackend.exists(rb.targetPath)) {
-                        rootBackend.deleteFile(rb.targetPath).getOrThrow()
-                        restored++
-                    }
-                } else {
-                    val snapFile = File(rb.snapshotPath)
-                    if (snapFile.exists()) {
-                        rootBackend.writeBytesTransactional(
-                            path = rb.targetPath,
-                            bytes = snapFile.readBytes(),
-                            packageNameToStop = null,
-                            createRollback = false
-                        ).getOrThrow()
-                        restored++
-                    }
-                }
-            }
-            restored
+            val env = session.environment(refresh = true)
+            check(preview.packageName == env.pkg && env.pkg in env.installed) { accountChanged() }
+            val draft = preview.draft
+            val profile = checkNotNull(loadSoulKnightBundle()).profile
+            val count = preview.files.size
+            val summary = applySummary(count, preview.skipped)
+            var path: String? = null
+            val backup: ((Map<String, RollbackEntry>, String) -> Unit)? =
+                if (preview.backup) { originals, id ->
+                    path = createQuickSkdbBackup(draft.scan, profile, originals, id)
+                } else null
+            val session = coordinator.commit(draft, summary.substringBefore('\n'), backup = backup)
+            QuickModApplyResult(count, listOf(summary), session?.entries.orEmpty(), session, path, preview.skipped)
         }
     }
 
     suspend fun loadRollbackHistory(): List<QuickRollbackSession> = withContext(Dispatchers.IO) {
-        val histFile = File(storagePaths.getQuickRollbackDir(), "history.json")
-        if (!histFile.exists()) return@withContext emptyList()
-        runCatching {
-            val arr = json.parseToJsonElement(histFile.readText(Charsets.UTF_8)) as? JsonArray ?: return@runCatching emptyList()
-            arr.mapNotNull { el ->
-                val obj = el as? JsonObject ?: return@mapNotNull null
-                val entries = (obj["entries"] as? JsonArray)?.mapNotNull { eEl ->
-                    val eo = eEl as? JsonObject ?: return@mapNotNull null
-                    val target = (eo["targetPath"] as? JsonPrimitive)?.content ?: return@mapNotNull null
-                    val snap = (eo["snapshotPath"] as? JsonPrimitive)?.content.orEmpty()
-                    val created = (eo["createdNew"] as? JsonPrimitive)?.booleanOrNull ?: false
-                    if (!created && !File(snap).exists()) return@mapNotNull null
-                    RollbackEntry(target, snap, created)
-                }.orEmpty()
-                if (entries.isEmpty()) return@mapNotNull null
-                QuickRollbackSession(
-                    id = (obj["id"] as? JsonPrimitive)?.content ?: return@mapNotNull null,
-                    timestampMs = (obj["timestampMs"] as? JsonPrimitive)?.longOrNull ?: 0L,
-                    packageName = (obj["packageName"] as? JsonPrimitive)?.content.orEmpty(),
-                    uid = (obj["uid"] as? JsonPrimitive)?.content.orEmpty(),
-                    summary = (obj["summary"] as? JsonPrimitive)?.content.orEmpty(),
-                    entries = entries
-                )
-            }
-        }.getOrDefault(emptyList())
+        // Leave a malformed index intact. Mutating operations always use the strict loader.
+        runCatching { rollbackStore.load(forDisplay = true) }.getOrDefault(emptyList())
     }
 
-    suspend fun saveRollbackSession(
-        packageName: String,
-        uid: String,
-        summary: String,
-        entries: List<RollbackEntry>
-    ): QuickRollbackSession = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        val session = QuickRollbackSession(
-            id = "rb_$now",
-            timestampMs = now,
-            packageName = packageName,
-            uid = uid,
-            summary = summary,
-            entries = entries
-        )
-        val existing = loadRollbackHistory().toMutableList()
-        existing.add(0, session)
-        val trimmed = existing.take(10)
-        // Prune expired snapshot files not referenced by retained sessions
-        val keptPaths = trimmed.flatMap { s -> s.entries.map { it.snapshotPath } }.toSet()
-        existing.drop(10).forEach { old ->
-            old.entries.forEach { e ->
-                if (e.snapshotPath.isNotBlank() && e.snapshotPath !in keptPaths) {
-                    runCatching { File(e.snapshotPath).delete() }
+    suspend fun liveTarget(profile: GameProfile, pkg: String): QuickModScanResult = withContext(Dispatchers.IO) {
+        require(pkg in profile.packages) { accountChanged() }
+        scanTargetState(null, pkg).also { check(it.hasRoot && it.packageName == pkg) { accountChanged() } }
+    }
+
+    internal suspend fun syncStagedGame(draft: SaveDraft, profile: GameProfile, manual: Boolean = false) {
+        val target = draft.scan
+        val games = draft.files.filter {
+            val name = File(it.path).name
+            name.equals("game.data", true) || matchUidShardFile(name)?.first.equals("game", true)
+        }
+        if (games.isEmpty()) return
+        check(games.size == 1) { accountChanged() }
+        val path = games.single().path
+        val text = rustCore.decryptBytes(profile, "sk_xor", draft.read(path)).toString(Charsets.UTF_8)
+        val scope = if (manual) {
+            val original = checkNotNull(draft.original(path)) { staleSaveMessage() }
+            val before = rustCore.decryptBytes(profile, "sk_xor", original).toString(Charsets.UTF_8)
+            GamePrefsScope.Changed(json.parseToJsonElement(before) as JsonObject)
+        } else GamePrefsScope.Restore
+        formatSyncer.syncGameDataToPlayerPrefs(text, profile, target.packageName, path, target.selectedUid,
+            scope = scope, readPrefs = draft::read, writePrefs = { p, bytes -> draft.put(p, bytes) }).getOrThrow()
+    }
+
+    suspend fun switchToClassicFormat(profile: GameProfile, target: QuickModScanResult, path: String) =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val draft = coordinator.draft(target)
+                val result = formatSyncer.switchToClassicFormat(draft, profile, target.packageName, path).getOrThrow()
+                coordinator.commit(draft, bi("Chuyển định dạng cũ", "Switch to classic format"), retain = false)
+                result
+            }
+        }
+
+    suspend fun restoreLatestMovedNewFormat(profile: GameProfile, target: QuickModScanResult, path: String) =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val draft = coordinator.draft(target)
+                val result = formatSyncer.restoreLatestMovedNewFormat(draft, profile, target.packageName, path).getOrThrow()
+                coordinator.commit(draft, bi("Khôi phục định dạng mới", "Restore modern format"))
+                result
+            }
+        }
+
+    suspend fun saveManual(
+        profile: GameProfile, target: QuickModScanResult, path: String, original: ByteArray, bytes: ByteArray,
+        forceStop: Boolean, retain: Boolean
+    ): QuickRollbackSession? = withContext(Dispatchers.IO) {
+        val draft = coordinator.draft(target)
+        check(draft.read(path).contentEquals(original)) { staleSaveMessage() }
+        draft.put(path, bytes)
+        val sk = profile.id == "chillyroom.soul_knight"
+        if (sk) syncStagedGame(draft, profile, manual = true)
+        coordinator.commit(draft, bi("Sửa thủ công", "Manual edit") + " · " + File(path).name,
+            soulKnight = sk, forceStop = forceStop, retain = retain)
+    }
+
+    suspend fun restoreFiles(profile: GameProfile, target: QuickModScanResult, files: Map<String, ByteArray>): Int =
+        withContext(Dispatchers.IO) {
+            val sk = profile.id == "chillyroom.soul_knight"
+            val draft = coordinator.draft(target)
+            val uid = target.selectedUid
+            for ((path, bytes) in files) {
+                if (sk && path == target.targets.prefsFile && uid.isNotBlank()) {
+                    val nodes = SoulKnightFormatSyncer.parsePrefsNodes(bytes)
+                    check(nodes.keys.any { it.startsWith("${uid}_", true) }) { accountChanged() }
+                    formatSyncer.clonePrefsBetweenUids(profile, target.packageName, uid, uid,
+                        target.preferModernFormat, bytes, readPrefs = draft::read,
+                        writePrefs = { p, xml -> draft.put(p, xml) }).getOrThrow()
+                } else draft.put(path, bytes)
+            }
+            if (sk) syncStagedGame(draft, profile)
+            coordinator.commit(draft, bi("Khôi phục .skdb", "Restore .skdb"), soulKnight = sk)
+            draft.files.size
+        }
+
+    suspend fun undoManual(profile: GameProfile, pkg: String, id: String) = withContext(Dispatchers.IO) {
+        val target = liveTarget(profile, pkg)
+        val current = rollbackStore.load().single { it.id == id }
+        if (profile.id == "chillyroom.soul_knight") {
+            rollbackSession(current, target).getOrThrow()
+        } else {
+            check(current.matches(target)) { accountChanged() }
+            val draft = coordinator.draft(target)
+            restoreOriginals(current.entries, draft::read) { path, bytes -> draft.put(path, bytes) }
+            coordinator.commit(draft, current.summary, soulKnight = false, retain = false, undo = current)
+        }
+        Unit
+    }
+
+    suspend fun rollbackSession(
+        session: QuickRollbackSession,
+        selected: QuickModScanResult
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val current = rollbackStore.load().singleOrNull { it.id == session.id }
+            check(current != null && current.missingCount == 0) {
+                bi("Thiếu hoặc hỏng bản gốc. Hãy tìm bản .skdb trong Sao lưu.",
+                    "Missing or damaged original. Look for a .skdb in Backups.")
+            }
+            check(current == session && current.matches(selected)) { accountChanged() }
+            val live = scanTargetState(null, session.packageName)
+            check(current.matches(live) && live.filesDir == selected.filesDir &&
+                live.detectedActiveUid.equals(selected.detectedActiveUid, ignoreCase = true)) { accountChanged() }
+            for (entry in current.entries) {
+                val file = File(entry.targetPath)
+                val shard = matchUidShardFile(file.name)
+                check(file.name !in setOf("", ".", "..") &&
+                    (file.parent == live.filesDir || entry.targetPath == live.targets.prefsFile) &&
+                    (shard == null || shard.second.equals(current.uid, ignoreCase = true)) &&
+                    (current.uid.isBlank() || !defaultShadowShardRegex.matches(file.name))) {
+                    accountChanged()
+                }
+                if (entry.appliedHash == null) {
+                    // v1.3.2 did not record content hashes. Refuse a newer target even for old sessions.
+                    val stat = rootProber.buildToolCommand("stat", "-c %Y ${ShellEscaper.quote(entry.targetPath)}")
+                    val modified = rootProber.execRoot(stat).stdout.firstOrNull()?.trim()?.toLongOrNull()
+                    check(modified != null && modified <= current.timestampMs / 1000) {
+                        bi("Tệp đã thay đổi hoặc không xác định được thời điểm sửa. Hãy kiểm tra bản .skdb.",
+                            "The file changed or its timestamp is unavailable. Review your .skdb.")
+                    }
                 }
             }
+            val draft = coordinator.draft(live)
+            restoreOriginals(current.entries, draft::read) { path, bytes -> draft.put(path, bytes) }
+            coordinator.commit(draft, current.summary, retain = false, undo = current)
+            draft.files.size
         }
-        writeRollbackHistory(trimmed)
-        session
     }
 
-    suspend fun rollbackSession(session: QuickRollbackSession): Result<Int> = withContext(Dispatchers.IO) {
-        rollbackBatch(session.packageName, session.entries).onSuccess {
-            val remaining = loadRollbackHistory().filterNot { it.id == session.id }
-            writeRollbackHistory(remaining)
-        }
-    }
+    private fun accountChanged() = bi(
+        "Tài khoản hoặc tệp đích đã thay đổi. Hãy quét lại và chọn đúng UID.",
+        "The account or target changed. Rescan and select the correct UID."
+    )
 
     suspend fun launchGame(packageName: String): Boolean = withContext(Dispatchers.IO) {
         if (packageName.isBlank()) return@withContext false
@@ -1441,90 +1330,64 @@ class SoulKnightQuickPatchEngine @Inject constructor(
         rootProber.execRoot("monkey -p ${ShellEscaper.quote(packageName)} -c android.intent.category.LAUNCHER 1").isSuccess
     }
 
-    suspend fun createQuickSkdbBackup(
+    private fun createQuickSkdbBackup(
         scan: QuickModScanResult,
-        profile: GameProfile
-    ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val stageDir = File(context.cacheDir, "quick_bk_${System.nanoTime()}").apply { mkdirs() }
-            try {
-                val t = scan.targets
-                val filesToPack = listOfNotNull(
-                    t.gameFile, t.itemFile, t.weaponEvolutionFile, t.statisticFile,
-                    t.seasonFile, t.escapeSeasonFile, t.monsriseFile, t.miscFile
-                ).distinct()
-                val stagedGameFiles = linkedMapOf<String, File>()
-                for (path in filesToPack) {
-                    val name = File(path).name
-                    rootBackend.readBytes(path).onSuccess { bytes ->
-                        val local = File(stageDir, name)
-                        local.writeBytes(bytes)
-                        stagedGameFiles[name] = local
-                    }
-                }
-                check(stagedGameFiles.isNotEmpty()) { "Không có tệp save nào để sao lưu" }
-
-                var prefsName: String? = null
-                var prefsLocalFile: File? = null
-                t.prefsFile?.let { pPath ->
-                    rootBackend.readBytes(pPath).onSuccess { bytes ->
-                        val name = File(pPath).name
-                        val local = File(stageDir, name)
-                        local.writeBytes(bytes)
-                        prefsName = name
-                        prefsLocalFile = local
-                    }
-                }
-
-                val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                val uidTag = scan.selectedUid.ifBlank { "guest" }
-                val outFile = File(storagePaths.getBackupsDir(), "auto_UID_${uidTag}_$ts${RustCoreEngine.SKDB_EXTENSION}")
-                rustCore.createBackupFromStaging(
-                    targetFile = outFile,
-                    profile = profile,
-                    packageName = scan.packageName,
-                    stagedGameFiles = stagedGameFiles,
-                    sharedPrefsFileName = prefsName,
-                    stagedSharedPrefsFile = prefsLocalFile,
-                    sanitizeAccountData = false,
-                    appVersion = resolveAppVersionName()
-                )
-                outFile.absolutePath
-            } finally {
-                stageDir.deleteRecursively()
+        profile: GameProfile,
+        originals: Map<String, RollbackEntry>,
+        id: String
+    ): String {
+        val targets = scan.targets
+        val paths = targets.allExisting()
+        check(paths.isNotEmpty() && originals.keys == paths.toSet())
+        val expected = paths.associate { targets.archiveName(it) to originals.getValue(it).originalHash!! }
+        check(expected.size == paths.size)
+        val gameFiles = paths.filterNot { it == targets.prefsFile }.associate {
+            File(it).name to File(originals.getValue(it).snapshotPath)
+        }
+        val prefs = targets.prefsFile
+        val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val uidTag = scan.selectedUid.ifBlank { "guest" }
+        val dir = storagePaths.getBackupsDir()
+        val file = File(dir, "auto_UID_${uidTag}_${ts}_${id.takeLast(12)}${RustCoreEngine.SKDB_EXTENSION}")
+        val pending = File(dir, "$id.pending")
+        try {
+            rustCore.createBackupFromStaging(
+                targetFile = pending,
+                profile = profile,
+                packageName = scan.packageName,
+                stagedGameFiles = gameFiles,
+                sharedPrefsFileName = prefs?.let { File(it).name },
+                stagedSharedPrefsFile = prefs?.let { File(originals.getValue(it).snapshotPath) },
+                sanitizeAccountData = false,
+                appVersion = context.editorVersion()
+            )
+            val info = rustCore.inspectBackup(pending)
+            check(info.manifest?.packageName == scan.packageName && info.manifest?.gameProfileId == profile.id)
+            verifyQuickBackup(info, expected) { rustCore.verifyAndReadEntry(pending, it) }
+            check(!file.exists() && pending.renameTo(file)) {
+                bi("Không lưu được gói .skdb.", "Could not save the .skdb archive.")
             }
+            return file.absolutePath
+        } finally {
+            pending.delete()
         }
     }
 
-    private fun writeRollbackHistory(sessions: List<QuickRollbackSession>) {
-        val arr = JsonArray(sessions.map { s ->
-            JsonObject(
-                mapOf(
-                    "id" to JsonPrimitive(s.id),
-                    "timestampMs" to JsonPrimitive(s.timestampMs),
-                    "packageName" to JsonPrimitive(s.packageName),
-                    "uid" to JsonPrimitive(s.uid),
-                    "summary" to JsonPrimitive(s.summary),
-                    "entries" to JsonArray(s.entries.map { e ->
-                        JsonObject(
-                            mapOf(
-                                "targetPath" to JsonPrimitive(e.targetPath),
-                                "snapshotPath" to JsonPrimitive(e.snapshotPath),
-                                "createdNew" to JsonPrimitive(e.createdNew)
-                            )
-                        )
-                    })
-                )
-            )
-        })
-        File(storagePaths.getQuickRollbackDir(), "history.json").writeText(arr.toString(), Charsets.UTF_8)
+    private suspend fun readInventoryFish(profile: GameProfile, path: String?): Long? {
+        if (path == null) return null
+        return runCatching {
+            val codec = if (isModernPath(path)) "sk_aes_v2" else "sk_des_default"
+            val raw = rootBackend.readBytes(path).getOrThrow()
+            val text = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
+            (json.parseToJsonElement(text) as? JsonObject)?.inventoryFishChips()
+        }.getOrNull()
     }
 
-    private suspend fun loadAvailableHeroesAndPets(
+    private suspend fun QuickModScanResult.withGameDetails(
         profile: GameProfile,
-        gamePath: String?,
         catalog: com.dmedit.core.model.ItemCatalog?
-    ): Pair<List<HeroOption>, Int> {
+    ): QuickModScanResult {
+        val gamePath = targets.gameFile
         val parsed = if (gamePath != null) {
             runCatching {
                 val raw = rootBackend.readBytes(gamePath).getOrThrow()
@@ -1547,24 +1410,21 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                 nameEn = item?.nameEn ?: key
             )
         }
-        return heroes to livePetsCount
+        return copy(availableHeroes = heroes, availablePetsCount = livePetsCount)
     }
 
     suspend fun loadCurrentPresetCounts(): PresetCounts = withContext(Dispatchers.IO) {
-        val bundle = loadSoulKnightBundle() ?: return@withContext PresetCounts()
+        val bundle = profileRepository.getSoulKnightBundle()
+        val revision = profileRepository.presetRevision.value
         val presets = profileRepository.loadPresetPack(bundle, SOUL_KNIGHT_PRESET_PATH)
-        computePresetCounts(presets)
+        session.counts.get(bundle.profile.id, revision) { computePresetCounts(presets) } ?: PresetCounts()
     }
-
-    private fun resolveAppVersionName(): String = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.3.2"
 
     private fun computePresetCounts(presets: Map<String, JsonElement>): PresetCounts {
         fun objSize(key: String, fallback: Int): Int = (presets[key] as? JsonObject)?.size ?: fallback
         fun arrSize(key: String, fallback: Int): Int = (presets[key] as? JsonArray)?.size ?: fallback
         return PresetCounts(
-            materials = objSize("materials_all", 148),
+            materials = (presets["materials_all"] as? JsonObject)?.keys?.count(::isBulkMaterial) ?: 145,
             seeds = objSize("seeds_all", 47),
             blueprints = objSize("blueprints_modern", 291),
             tickets = objSize("token_tickets_all", 229),
@@ -1622,7 +1482,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             observedUids: List<String>,
             fileNames: Set<String>,
             filesByMtimeDesc: List<String>,
-            preferredUid: String?
+            preferredUid: String?,
+            previousActive: String? = null
         ): UidResolution {
             val uidByLower = linkedMapOf<String, String>()
             fun addUid(raw: String?) {
@@ -1651,7 +1512,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                 ?: recentFileUid
                 ?: ""
 
-            val matchedPreferred = preferredUid?.let { pref ->
+            val switched = previousActive != null && !detectedActiveUid.equals(previousActive, true)
+            val matchedPreferred = preferredUid?.takeUnless { switched }?.let { pref ->
                 if (pref.isBlank()) {
                     "".takeIf { "" in availableUids }
                 } else {
@@ -1743,8 +1605,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
     }
 
     private suspend fun loadSoulKnightBundle(): LoadedProfileBundle? {
-        val list = profileRepository.profiles.value.ifEmpty { profileRepository.loadAllProfiles() }
-        return list.firstOrNull { it.profile.id == "chillyroom.soul_knight" }
+        return profileRepository.getSoulKnightBundle()
     }
 
     private fun resolveTargetsForUid(

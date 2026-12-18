@@ -9,13 +9,19 @@ import com.dmedit.core.model.ItemCatalog
 import com.dmedit.core.model.VisualSchema
 import com.dmedit.core.nativebridge.RustCoreEngine
 import com.dmedit.core.nativebridge.RustDocumentSession
+import com.dmedit.core.shell.withForgeWeapons
 import com.dmedit.core.shell.AndroidRootBackend
+import com.dmedit.core.shell.QuickModScanResult
+import com.dmedit.core.shell.SoulKnightQuickPatchEngine
 import com.dmedit.core.shell.NewFormatDiagnostic
 import com.dmedit.core.shell.ProfileRepository
 import com.dmedit.core.shell.SettingsRepository
 import com.dmedit.core.shell.SoulKnightFormatSyncer
+import com.dmedit.core.shell.bi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +32,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import javax.inject.Inject
 
@@ -75,6 +82,7 @@ class DualEditorViewModel @Inject constructor(
     private val rootBackend: AndroidRootBackend,
     private val profileRepository: ProfileRepository,
     private val settingsRepository: SettingsRepository,
+    private val engine: SoulKnightQuickPatchEngine,
     private val formatSyncer: SoulKnightFormatSyncer
 ) : ViewModel() {
 
@@ -83,7 +91,24 @@ class DualEditorViewModel @Inject constructor(
 
     private val sessionMutex = Mutex()
     private var session: RustDocumentSession? = null
+    private var openJob: Job? = null
+    private val pending = PendingEdits(viewModelScope)
+
+    fun flushEdits() = pending.flush()
+
+    fun queueRawText(read: () -> String) {
+        if (!_uiState.value.isDirty || !_uiState.value.canUndo) _uiState.update { it.copy(isDirty = true, canUndo = true) }
+        pending.schedule("raw", 350) { onRawTextChanged(read()) }
+    }
+
+    fun editNumber(path: String, key: String?, value: JsonElement) {
+        if (!_uiState.value.isDirty || !_uiState.value.canUndo) _uiState.update { it.copy(isDirty = true, canUndo = true) }
+        pending.schedule("number:$path:$key", 250) {
+            if (key == null) onVisualPatchField(path, value) else onVisualPatchMapEntry(path, key, value)
+        }
+    }
     private var activeProfile: GameProfile? = null
+    private var openTarget: QuickModScanResult? = null
     private var originalRawBytes: ByteArray? = null
     private var presetPack: Map<String, JsonElement> = emptyMap()
     private var lastOpenProfileId: String = ""
@@ -99,23 +124,33 @@ class DualEditorViewModel @Inject constructor(
     ) {
         lastOpenProfileId = profileId
         lastOpenIsWideScreen = isWideScreen
-        viewModelScope.launch {
+        pending.clear()
+        openJob?.cancel()
+        openJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, statusMessage = null) }
             try {
-                val profiles = profileRepository.profiles.value.ifEmpty { profileRepository.loadAllProfiles() }
-                val bundle = profiles.firstOrNull { it.profile.id == profileId }
-                    ?: profiles.firstOrNull()
-                    ?: error("Không tìm thấy Game Profile '$profileId'")
+                val bundle = profileRepository.getSoulKnightBundle()
+                require(profileId.isBlank() || profileId == bundle.profile.id) { bi("Tệp không thuộc Soul Knight", "This file does not belong to Soul Knight.") }
                 val profile = bundle.profile
                 activeProfile = profile
 
                 val fileName = File(archiveEntryPath ?: filePath).name
                 val matchedRule = withContext(Dispatchers.Default) {
-                    rustCore.matchFileRule(profile, fileName)
+                    rootBackend.matcherFor(profile).match(fileName)
                 }
                 val codecId = matchedRule?.codec ?: "plain"
                 val format = matchedRule?.format ?: inferFormatFromName(fileName)
 
+                val schemaTask = async(Dispatchers.IO) {
+                    matchedRule?.visualSchema?.let { profileRepository.loadVisualSchema(bundle, it) }
+                }
+                val catalogTask = async(Dispatchers.IO) {
+                    schemaTask.await()?.catalogRef?.let { profileRepository.loadItemCatalog(bundle, it) }
+                }
+                val presetsTask = async(Dispatchers.IO) {
+                    schemaTask.await()?.presetRef?.let { profileRepository.loadPresetPack(bundle, it) }.orEmpty()
+                }
+                openTarget = if (archivePath == null) engine.liveTarget(profile, packageName) else null
                 val rawBytes = if (archivePath != null && archiveEntryPath != null) {
                     withContext(Dispatchers.IO) {
                         rustCore.verifyAndReadEntry(File(archivePath), archiveEntryPath)
@@ -140,18 +175,13 @@ class DualEditorViewModel @Inject constructor(
                     }
                 }
 
-                val docSession = RustDocumentSession(rustCore, fileName, format, decodedText)
+                val docSession = withContext(Dispatchers.Default) {
+                    RustDocumentSession(rustCore, fileName, format, decodedText)
+                }
+                val schema = schemaTask.await()
+                val catalog = catalogTask.await()
+                val presets = presetsTask.await()
                 session = docSession
-
-                val schema = matchedRule?.visualSchema?.let {
-                    profileRepository.loadVisualSchema(bundle, it)
-                }
-                val catalog = schema?.catalogRef?.let {
-                    profileRepository.loadItemCatalog(bundle, it)
-                }
-                val presets = schema?.presetRef?.let {
-                    profileRepository.loadPresetPack(bundle, it)
-                }.orEmpty()
                 presetPack = presets
 
                 val defaultMode = when {
@@ -161,16 +191,8 @@ class DualEditorViewModel @Inject constructor(
                 }
 
                 val keyWarning = if (codecId != "plain" && !hasKey) {
-                    "Codec '$codecId' chưa cấu hình khóa trong profile — đang mở ở chế độ raw."
+                    bi("Codec '$codecId' chưa cấu hình khóa trong profile — đang mở ở chế độ raw.", "Missing key for $codecId. Opened in raw mode.")
                 } else null
-
-                val conflict = if (archivePath == null && isSoulKnightTarget(profile, filePath)) {
-                    runCatching {
-                        formatSyncer.inspectNewFormatConflict(profile, packageName, filePath)
-                    }.getOrNull()
-                } else {
-                    null
-                }
 
                 _uiState.update {
                     EditorUiState(
@@ -191,14 +213,21 @@ class DualEditorViewModel @Inject constructor(
                         isDirty = docSession.isDirty,
                         canUndo = docSession.canUndo,
                         canRedo = docSession.canRedo,
-                        newFormatConflict = conflict,
                         statusMessage = keyWarning,
-                        revision = 1L
+                        revision = it.revision + 1
                     )
                 }
+                if (archivePath == null && isSoulKnightTarget(profile, filePath)) {
+                    val conflict = runCatching {
+                        formatSyncer.inspectNewFormatConflict(profile, packageName, filePath)
+                    }.getOrNull()
+                    if (session === docSession) _uiState.update { it.copy(newFormatConflict = conflict) }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(isLoading = false, errorMessage = "Lỗi mở tệp: ${e.message}")
+                    it.copy(isLoading = false, errorMessage = bi("Lỗi mở tệp: ${e.message}", "Cannot open file. ${e.message}"))
                 }
             }
         }
@@ -226,6 +255,7 @@ class DualEditorViewModel @Inject constructor(
     }
 
     fun setDisplayMode(mode: EditorDisplayMode) {
+        flushEdits()
         _uiState.update { it.copy(displayMode = mode) }
     }
 
@@ -244,6 +274,7 @@ class DualEditorViewModel @Inject constructor(
     }
 
     fun onVisualPatchField(jsonPath: String, newValue: JsonElement) {
+        flushEdits()
         val s = session ?: return
         viewModelScope.launch {
             sessionMutex.withLock {
@@ -255,6 +286,7 @@ class DualEditorViewModel @Inject constructor(
     }
 
     fun onVisualPatchMapEntry(mapPath: String, key: String, newValue: JsonElement) {
+        flushEdits()
         val s = session ?: return
         viewModelScope.launch {
             sessionMutex.withLock {
@@ -266,15 +298,23 @@ class DualEditorViewModel @Inject constructor(
     }
 
     fun onVisualBatchMap(mapPath: String, newValue: JsonElement) {
+        flushEdits()
         val s = session ?: return
         viewModelScope.launch {
             sessionMutex.withLock {
-                runCatching { withContext(Dispatchers.Default) { s.batchSetMap(mapPath, newValue) } }
+                runCatching {
+                    withContext(Dispatchers.Default) {
+                        val materials = (s.currentJson as? JsonObject)?.get("materials") as? JsonObject
+                        if (mapPath == "$.materials" && materials != null) {
+                            s.patchJsonPath(mapPath, batchMaterials(materials, newValue))
+                        } else s.batchSetMap(mapPath, newValue)
+                    }
+                }
                     .onSuccess { changed ->
                         if (changed) {
                             syncStateFromSessionAsync(
                                 incrementRevision = true,
-                                status = "Đã cập nhật hàng loạt thành công!"
+                                status = bi("Đã cập nhật hàng loạt thành công!", "Batch update complete.")
                             )
                         }
                     }
@@ -289,6 +329,7 @@ class DualEditorViewModel @Inject constructor(
         valueField: String,
         newValue: JsonElement
     ) {
+        flushEdits()
         val s = session ?: return
         viewModelScope.launch {
             sessionMutex.withLock {
@@ -301,7 +342,7 @@ class DualEditorViewModel @Inject constructor(
                         if (changed) {
                             syncStateFromSessionAsync(
                                 incrementRevision = true,
-                                status = if (groupKey == null) "Đã mở khóa hàng loạt toàn bộ!" else "Đã cập nhật $groupKey!"
+                                status = if (groupKey == null) bi("Đã mở khóa hàng loạt toàn bộ!", "Batch unlock complete.") else bi("Đã cập nhật $groupKey!", "Updated $groupKey.")
                             )
                         }
                     }
@@ -318,6 +359,7 @@ class DualEditorViewModel @Inject constructor(
         overwriteExisting: Boolean,
         label: String
     ) {
+        flushEdits()
         val s = session ?: return
         val state = _uiState.value
         val effectiveKey = if (!state.isModernFormatFile && !legacyPresetKey.isNullOrBlank() && legacyPresetKey in presetPack) {
@@ -327,7 +369,7 @@ class DualEditorViewModel @Inject constructor(
         }
         val presetElement = presetPack[effectiveKey]
         if (presetElement == null) {
-            _uiState.update { it.copy(errorMessage = "Không tìm thấy gói preset '$effectiveKey'") }
+            _uiState.update { it.copy(errorMessage = bi("Không tìm thấy gói preset '$effectiveKey'", "Preset not found ($effectiveKey).")) }
             return
         }
 
@@ -335,9 +377,17 @@ class DualEditorViewModel @Inject constructor(
             sessionMutex.withLock {
                 runCatching {
                     withContext(Dispatchers.Default) {
-                        s.mergeJsonPreset(
+                        if (effectiveKey == "forge_weapons_all") {
+                            val current = requireNotNull(s.currentJson as? JsonObject)
+                            val next = current.withForgeWeapons(requireNotNull(presetElement as? JsonObject))
+                            if (current == next) false else {
+                                s.updateRawText(next.toString())
+                                true
+                            }
+                        } else s.mergeJsonPreset(
                             targetPath = targetPath,
-                            presetElement = presetElement,
+                            presetElement = if (targetPath == "$.materials" && presetElement is JsonObject)
+                                JsonObject(presetElement.withoutFishChips()) else presetElement,
                             overwriteExisting = overwriteExisting,
                             dedupeKey = dedupeKey
                         )
@@ -347,18 +397,19 @@ class DualEditorViewModel @Inject constructor(
                         syncStateFromSessionAsync(
                             incrementRevision = changed,
                             status = if (changed) {
-                                "✓ Đã áp dụng: $label — hãy bấm Lưu (Save) để ghi xuống đĩa!"
+                                bi("✓ Đã áp dụng: $label — hãy bấm Lưu (Save) để ghi xuống đĩa!", "Applied $label. Tap Save to write the changes.")
                             } else {
-                                "Đã có đầy đủ toàn bộ mục của '$label'!"
+                                bi("Đã có đầy đủ toàn bộ mục của '$label'!", "All items in $label are already present.")
                             }
                         )
                     }
-                    .onFailure { e -> _uiState.update { it.copy(errorMessage = "Áp dụng preset thất bại: ${e.message}") } }
+                    .onFailure { e -> _uiState.update { it.copy(errorMessage = bi("Áp dụng preset thất bại: ${e.message}", "Could not apply preset. ${e.message}")) } }
             }
         }
     }
 
     fun undo() {
+        flushEdits()
         val s = session ?: return
         viewModelScope.launch {
             sessionMutex.withLock {
@@ -369,6 +420,7 @@ class DualEditorViewModel @Inject constructor(
     }
 
     fun redo() {
+        flushEdits()
         val s = session ?: return
         viewModelScope.launch {
             sessionMutex.withLock {
@@ -379,31 +431,35 @@ class DualEditorViewModel @Inject constructor(
     }
 
     fun beautifyJson() {
+        flushEdits()
         val s = session ?: return
         viewModelScope.launch {
             sessionMutex.withLock {
                 val res = withContext(Dispatchers.Default) { s.beautify() }
-                res.onSuccess { syncStateFromSessionAsync(incrementRevision = true, status = "Đã định dạng JSON (Rust Core)") }
-                    .onFailure { e -> _uiState.update { it.copy(errorMessage = "JSON không hợp lệ: ${e.message}") } }
+                res.onSuccess { syncStateFromSessionAsync(incrementRevision = true, status = bi("Đã định dạng JSON (Rust Core)", "JSON formatted.")) }
+                    .onFailure { e -> _uiState.update { it.copy(errorMessage = bi("JSON không hợp lệ: ${e.message}", "Invalid JSON. ${e.message}")) } }
             }
         }
     }
 
     fun requestSave() {
+        flushEdits()
         val s = session ?: return
         if (_uiState.value.isSaving) return
         viewModelScope.launch {
-            val validation = withContext(Dispatchers.Default) { s.validate() }
-            if (!validation.isValid) {
-                _uiState.update { it.copy(validationError = validation.errorMessage, errorMessage = validation.errorMessage) }
-                return@launch
-            }
-            val settings = settingsRepository.settings.first()
-            if (settings.showDiffBeforeSave) {
-                val diffs = withContext(Dispatchers.Default) { s.computeDiffs() }
-                _uiState.update { it.copy(showDiffDialog = true, pendingDiffs = diffs, validationError = null) }
-            } else {
-                commitSave()
+            sessionMutex.withLock {
+                val validation = withContext(Dispatchers.Default) { s.validate() }
+                if (!validation.isValid) {
+                    _uiState.update { it.copy(validationError = validation.errorMessage, errorMessage = validation.errorMessage) }
+                    return@launch
+                }
+                val settings = settingsRepository.settings.first()
+                if (settings.showDiffBeforeSave) {
+                    val diffs = withContext(Dispatchers.Default) { s.computeDiffs() }
+                    _uiState.update { it.copy(showDiffDialog = true, pendingDiffs = diffs, validationError = null) }
+                } else {
+                    commitSave()
+                }
             }
         }
     }
@@ -424,7 +480,7 @@ class DualEditorViewModel @Inject constructor(
                     isSaving = true,
                     showDiffDialog = false,
                     errorMessage = null,
-                    statusMessage = "Đang mã hóa & xác thực ghi đĩa..."
+                    statusMessage = bi("Đang mã hóa & xác thực ghi đĩa...", "Encrypting and verifying…")
                 )
             }
             try {
@@ -432,7 +488,7 @@ class DualEditorViewModel @Inject constructor(
                 val textSnapshot = sessionMutex.withLock {
                     val validation = withContext(Dispatchers.Default) { s.validate() }
                     check(validation.isValid) {
-                        validation.errorMessage ?: "Nội dung không hợp lệ — hủy lưu để bảo vệ tệp!"
+                        validation.errorMessage ?: bi("Nội dung không hợp lệ — hủy lưu để bảo vệ tệp!", "Invalid content. Save cancelled.")
                     }
                     s.currentText
                 }
@@ -452,7 +508,7 @@ class DualEditorViewModel @Inject constructor(
                     if (effectiveId != "plain") {
                         val verifyPlain = rustCore.decryptBytes(profile, effectiveId, encoded)
                         check(verifyPlain.contentEquals(plainBytes)) {
-                            "Kiểm chứng mã hóa ngược thất bại cho ${state.fileName} ($effectiveId) — đã hủy ghi để bảo vệ save!"
+                            bi("Kiểm chứng mã hóa ngược thất bại cho ${state.fileName} ($effectiveId) — đã hủy ghi để bảo vệ save!", "Round-trip verification failed for ${state.fileName} ($effectiveId). Write cancelled.")
                         }
                     }
                     encoded
@@ -467,7 +523,7 @@ class DualEditorViewModel @Inject constructor(
                         )
                     }
                     val dirtyAfter = sessionMutex.withLock {
-                        s.markSaved()
+                        if (s.currentText == textSnapshot) s.markSaved()
                         s.isDirty
                     }
                     originalRawBytes = encodedBytes
@@ -475,47 +531,18 @@ class DualEditorViewModel @Inject constructor(
                         it.copy(
                             isSaving = false,
                             isDirty = dirtyAfter,
-                            statusMessage = "✓ Đã mã hóa, kiểm chứng ngược & lưu vào .skdb (${encodedBytes.size} bytes)!"
+                            statusMessage = bi("✓ Đã mã hóa, kiểm chứng ngược & lưu vào .skdb (${encodedBytes.size} bytes)!", "Verified and saved ${encodedBytes.size} bytes to .skdb.")
                         )
                     }
                 } else {
-                    val pkgToStop = if (settings.forceStopGameBeforeWrite) state.packageName else null
-                    val rollbackFile = rootBackend.writeBytesTransactional(
-                        path = state.filePath,
-                        bytes = encodedBytes,
-                        packageNameToStop = pkgToStop,
-                        createRollback = settings.autoBackupBeforeSave
-                    ).getOrThrow()
-
+                    val saved = engine.saveManual(profile, checkNotNull(openTarget), state.filePath,
+                        checkNotNull(originalRawBytes), encodedBytes, settings.forceStopGameBeforeWrite,
+                        settings.autoBackupBeforeSave)
                     val dirtyAfter = sessionMutex.withLock {
-                        s.markSaved()
+                        if (s.currentText == textSnapshot) s.markSaved()
                         s.isDirty
                     }
                     originalRawBytes = encodedBytes
-
-                    var prefsSyncNote = ""
-                    var prefsSyncErr: String? = null
-                    val isSkGameData = isSoulKnightTarget(profile, state.filePath) &&
-                        state.fileName.startsWith("game", ignoreCase = true) &&
-                        state.fileName.endsWith(".data", ignoreCase = true)
-
-                    if (isSkGameData) {
-                        formatSyncer.syncGameDataToPlayerPrefs(
-                            gameJsonText = textSnapshot,
-                            profile = profile,
-                            packageName = state.packageName,
-                            currentFilePath = state.filePath
-                        ).onSuccess { syncRes ->
-                            val accs = syncRes.syncedAccounts.joinToString(", ")
-                            prefsSyncNote = if (syncRes.updatedKeysCount > 0) {
-                                " + đã đồng bộ ${syncRes.updatedKeysCount} khóa vào playerprefs.xml (UID: $accs)"
-                            } else {
-                                " + playerprefs.xml (UID: $accs) đã khớp"
-                            }
-                        }.onFailure { err ->
-                            prefsSyncErr = "Đã lưu ${state.fileName} nhưng đồng bộ playerprefs.xml thất bại: ${err.message}"
-                        }
-                    }
 
                     val postStat = runCatching { rootBackend.statFile(state.filePath) }.getOrNull()
                     val refreshedConflict = if (isSoulKnightTarget(profile, state.filePath)) {
@@ -531,10 +558,10 @@ class DualEditorViewModel @Inject constructor(
                         it.copy(
                             isSaving = false,
                             isDirty = dirtyAfter,
-                            lastRollbackPath = rollbackFile?.absolutePath,
+                            lastRollbackPath = saved?.id,
                             newFormatConflict = refreshedConflict,
-                            errorMessage = prefsSyncErr,
-                            statusMessage = "✓ Đã mã hóa (${state.codecId.uppercase()}), kiểm chứng ngược & ghi đĩa (${encodedBytes.size} bytes$statSuffix)$prefsSyncNote!"
+                            errorMessage = null,
+                            statusMessage = bi("✓ Đã mã hóa (${state.codecId.uppercase()}), kiểm chứng ngược & ghi đĩa (${encodedBytes.size} bytes$statSuffix)!", "Verified and saved ${encodedBytes.size} bytes (${state.codecId.uppercase()}).")
                         )
                     }
                 }
@@ -543,7 +570,7 @@ class DualEditorViewModel @Inject constructor(
                     it.copy(
                         isSaving = false,
                         statusMessage = null,
-                        errorMessage = "Lưu thất bại: ${e.message}"
+                        errorMessage = bi("Lưu thất bại: ${e.message}", "Save failed. ${e.message}")
                     )
                 }
             }
@@ -553,18 +580,21 @@ class DualEditorViewModel @Inject constructor(
     fun restoreMovedNewFormat() {
         val profile = activeProfile ?: return
         val state = _uiState.value
-        if (state.isRepairingFormat) return
+        val target = openTarget ?: return
+        if (state.isRepairingFormat || state.isSaving) return
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isRepairingFormat = true,
                     errorMessage = null,
-                    statusMessage = "Đang khôi phục các tệp .data.new từ backup..."
+                    statusMessage = bi("Đang khôi phục các tệp .data.new từ backup...", "Restoring .data.new files from backup…")
                 )
             }
-            formatSyncer.restoreLatestMovedNewFormat(profile, state.packageName, state.filePath)
+            engine.restoreLatestMovedNewFormat(profile, target, state.filePath)
                 .onSuccess { res ->
+                    openTarget = runCatching { engine.liveTarget(profile, state.packageName) }.getOrNull()
+                        ?.takeIf { it.selectedUid == target.selectedUid } ?: target
                     val refreshed = runCatching {
                         formatSyncer.inspectNewFormatConflict(profile, state.packageName, state.filePath)
                     }.getOrNull()
@@ -572,7 +602,7 @@ class DualEditorViewModel @Inject constructor(
                         it.copy(
                             isRepairingFormat = false,
                             newFormatConflict = refreshed,
-                            statusMessage = "✓ Đã khôi phục ${res.restoredFilesCount} tệp .data.new và bật lại ${res.enabledFlagsCount} cờ OpenRijTest!"
+                            statusMessage = bi("✓ Đã khôi phục ${res.restoredFilesCount} tệp .data.new và bật lại ${res.enabledFlagsCount} cờ OpenRijTest!", "Restored ${res.restoredFilesCount} files and enabled ${res.enabledFlagsCount} OpenRijTest flags.")
                         )
                     }
                 }
@@ -581,7 +611,7 @@ class DualEditorViewModel @Inject constructor(
                         it.copy(
                             isRepairingFormat = false,
                             statusMessage = null,
-                            errorMessage = "Khôi phục .data.new thất bại: ${e.message}"
+                            errorMessage = bi("Khôi phục .data.new thất bại: ${e.message}", "Could not restore .data.new. ${e.message}")
                         )
                     }
                 }
@@ -591,18 +621,21 @@ class DualEditorViewModel @Inject constructor(
     fun switchToClassicSaveFormat() {
         val profile = activeProfile ?: return
         val state = _uiState.value
-        if (state.isRepairingFormat) return
+        val target = openTarget ?: return
+        if (state.isRepairingFormat || state.isSaving) return
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isRepairingFormat = true,
                     errorMessage = null,
-                    statusMessage = "Đang sao lưu .data.new/.data.rij và chuyển sang Classic Save..."
+                    statusMessage = bi("Đang sao lưu .data.new/.data.rij và chuyển sang Classic Save...", "Backing up .data.new and .data.rij before switching to Classic…")
                 )
             }
-            formatSyncer.switchToClassicFormat(profile, state.packageName, state.filePath)
+            engine.switchToClassicFormat(profile, target, state.filePath)
                 .onSuccess { res ->
+                    openTarget = runCatching { engine.liveTarget(profile, state.packageName) }.getOrNull()
+                        ?.takeIf { it.selectedUid == target.selectedUid } ?: target
                     val refreshed = runCatching {
                         formatSyncer.inspectNewFormatConflict(profile, state.packageName, state.filePath)
                     }.getOrNull()
@@ -610,7 +643,7 @@ class DualEditorViewModel @Inject constructor(
                         it.copy(
                             isRepairingFormat = false,
                             newFormatConflict = refreshed,
-                            statusMessage = "✓ Đã chuyển Classic Save (di chuyển ${res.movedFilesCount} tệp vào backup, tắt ${res.clearedFlagsCount} cờ OpenRijTest). Hãy mở lại game!"
+                            statusMessage = bi("✓ Đã chuyển Classic Save (di chuyển ${res.movedFilesCount} tệp vào backup, tắt ${res.clearedFlagsCount} cờ OpenRijTest). Hãy mở lại game!", "Switched to Classic. Backed up ${res.movedFilesCount} files and disabled ${res.clearedFlagsCount} OpenRijTest flags. Reopen the game.")
                         )
                     }
                 }
@@ -619,7 +652,7 @@ class DualEditorViewModel @Inject constructor(
                         it.copy(
                             isRepairingFormat = false,
                             statusMessage = null,
-                            errorMessage = "Chuyển Classic Save thất bại: ${e.message}"
+                            errorMessage = bi("Chuyển Classic Save thất bại: ${e.message}", "Could not switch to Classic. ${e.message}")
                         )
                     }
                 }
@@ -628,25 +661,26 @@ class DualEditorViewModel @Inject constructor(
 
     fun rollbackLastSave() {
         val rollbackPath = _uiState.value.lastRollbackPath ?: return
-        val targetPath = _uiState.value.filePath
+        if (_uiState.value.isSaving) return
+        val profile = activeProfile ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, errorMessage = null) }
             runCatching {
-                val bytes = withContext(Dispatchers.IO) { File(rollbackPath).readBytes() }
-                rootBackend.writeBytesTransactional(targetPath, bytes, _uiState.value.packageName, false).getOrThrow()
+                engine.undoManual(profile, _uiState.value.packageName, rollbackPath)
             }.onSuccess {
-                _uiState.update { it.copy(isSaving = false) }
+                _uiState.update { it.copy(isSaving = false, lastRollbackPath = null) }
                 reloadFromDisk()
-                _uiState.update { it.copy(statusMessage = "✓ Đã khôi phục bản gốc trước khi lưu!") }
+                _uiState.update { it.copy(statusMessage = bi("✓ Đã khôi phục bản gốc trước khi lưu!", "Original file restored.")) }
             }.onFailure { e ->
-                _uiState.update { it.copy(isSaving = false, errorMessage = "Rollback thất bại: ${e.message}") }
+                _uiState.update { it.copy(isSaving = false, errorMessage = bi("Rollback thất bại: ${e.message}", "Rollback failed. ${e.message}")) }
             }
         }
     }
 
     private suspend fun syncStateFromSessionAsync(incrementRevision: Boolean, status: String? = null) {
         val s = session ?: return
-        val valRes = withContext(Dispatchers.Default) { runCatching { s.validate() }.getOrNull() }
+        val valRes = if (s.currentJson != null && incrementRevision) null else
+            withContext(Dispatchers.Default) { runCatching { s.validate() }.getOrNull() }
         val invalidErr = if (valRes?.isValid == false) valRes.errorMessage else null
         _uiState.update { prev ->
             prev.copy(

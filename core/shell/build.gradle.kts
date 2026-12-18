@@ -18,6 +18,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    sourceSets.getByName("test").resources.srcDir(
+        rootProject.file("app/src/main/assets/profiles/soul_knight/presets")
+    )
+    testOptions.unitTests.all {
+        val main = rootProject.file("app/src/main")
+        it.inputs.files(main.resolve("AndroidManifest.xml"), main.resolve("assets/profiles/soul_knight/profile.json"))
+        it.inputs.dir(main.resolve("assets/profiles/soul_knight/schemas"))
+        it.inputs.dir(main.resolve("assets/profiles/soul_knight/catalogs"))
+        it.systemProperty("appMainDir", main.absolutePath)
+    }
+
     kotlinOptions {
         jvmTarget = "17"
     }

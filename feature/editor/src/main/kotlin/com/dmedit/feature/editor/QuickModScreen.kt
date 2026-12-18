@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,20 +18,24 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.PaddingValues
+import com.dmedit.core.shell.PendingSave
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Deselect
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -40,15 +43,10 @@ import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SubdirectoryArrowRight
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -59,15 +57,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -83,28 +78,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import com.dmedit.core.shell.editorVersion
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dmedit.core.shell.AppLanguage
 import com.dmedit.core.shell.AppLocaleHolder
 import com.dmedit.core.shell.HealthSeverity
 import com.dmedit.core.shell.HeroOption
 import com.dmedit.core.shell.PresetCounts
+import com.dmedit.core.shell.QuickPreview
 import com.dmedit.core.shell.QuickModPlan
 import com.dmedit.core.shell.QuickModTargets
 import com.dmedit.core.shell.QuickRollbackSession
+import com.dmedit.core.shell.QuickModScanResult
+import com.dmedit.core.shell.latestFor
 import com.dmedit.core.shell.SaveHealthReport
 import com.dmedit.core.shell.SoulKnightQuickPatchEngine
 import com.dmedit.core.shell.bi
@@ -120,22 +115,22 @@ fun QuickModScreen(
     viewModel: QuickModViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pending by viewModel.pendingSaves.collectAsStateWithLifecycle()
     val lang by AppLocaleHolder.language.collectAsStateWithLifecycle()
     val plan = state.plan
     val scan = state.scan
     val busy = state.isApplying || state.isBusyTool
+    val blocked = pending.any { it.packageName == scan.packageName }
 
     var showGuideDialog by remember { mutableStateOf(false) }
     var showHeroPickerDialog by remember { mutableStateOf(false) }
-    var showHistoryDialog by remember { mutableStateOf(false) }
+    val latest = state.rollbackHistory.latestFor(scan)
+    val canRollback = !blocked && !busy && !state.isScanning && latest?.missingCount == 0
     var showCloneUidDialog by remember { mutableStateOf(false) }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.onAppResumed()
-    }
 
     val config = LocalConfiguration.current
-    val isCompactWidth = config.screenWidthDp < 440
+    var showStatus by rememberSaveable { mutableStateOf(false) }
     val systemDark = isSystemInDarkTheme()
     val isCurrentlyDark = when (state.darkThemeMode) {
         "dark" -> true
@@ -143,489 +138,76 @@ fun QuickModScreen(
         else -> systemDark
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Vibrant Prism Gradient Top App Bar (compact height for landscape phones & emulators!)
-        val headerGradient = Brush.horizontalGradient(
-            listOf(
-                Color(0xFF0284C7),
-                Color(0xFF6366F1),
-                Color(0xFFC026D3),
-                Color(0xFFEC4899)
-            )
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(headerGradient)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.22f))
-                ) {
-                    Icon(
-                        Icons.Default.Bolt,
-                        contentDescription = null,
-                        tint = Color(0xFFFDE047),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        bi("npdmVNEditor • Sửa Nhanh", "npdmVNEditor • Quick Mod", lang),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (scan.hasRoot) {
-                            val fmt = if (scan.preferModernFormat) "AES-256 (.data.new)" else "DES (.data)"
-                            val author = bi("Nguyễn Phan Đức Mạnh", "Nguyễn Phan Đức Mạnh", lang)
-                            "${scan.packageName} • $fmt • $author"
-                        } else {
-                            bi(
-                                "Chưa có quyền Root • Nguyễn Phan Đức Mạnh",
-                                "No Root access • Nguyễn Phan Đức Mạnh",
-                                lang
-                            )
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.88f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                val headerIconMod = if (isCompactWidth) Modifier.size(38.dp) else Modifier
-                AssistChip(
-                    onClick = viewModel::toggleLanguage,
-                    colors = AssistChipDefaults.assistChipColors(
-                        containerColor = Color.White.copy(alpha = 0.2f),
-                        labelColor = Color.White,
-                        leadingIconContentColor = Color.White
-                    ),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-                    leadingIcon = { Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text(lang.shortBadge, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold) }
-                )
-                IconButton(
-                    onClick = { viewModel.toggleDarkTheme(isCurrentlyDark) },
-                    modifier = headerIconMod
-                ) {
-                    Icon(
-                        imageVector = if (isCurrentlyDark) Icons.Default.LightMode else Icons.Default.DarkMode,
-                        tint = if (isCurrentlyDark) Color(0xFFFDE047) else Color.White,
-                        contentDescription = if (isCurrentlyDark) {
-                            bi("Chuyển sang giao diện Sáng", "Switch to Light Mode", lang)
-                        } else {
-                            bi("Chuyển sang giao diện Tối", "Switch to Dark Mode", lang)
-                        }
-                    )
-                }
-                IconButton(onClick = { showGuideDialog = true }, modifier = headerIconMod) {
-                    Icon(
-                        Icons.Default.Info,
-                        tint = Color.White,
-                        contentDescription = bi("Ghi chú & Lưu ý quan trọng", "Notes & Guide", lang)
-                    )
-                }
-                IconButton(
-                    onClick = { viewModel.rescan(followActiveAccount = true) },
-                    enabled = !busy,
-                    modifier = headerIconMod
-                ) {
-                    Icon(
-                        Icons.Default.Refresh,
-                        tint = Color.White,
-                        contentDescription = bi("Quét lại save & đồng bộ UID", "Rescan save & sync UID", lang)
-                    )
-                }
-            }
+    val wide = isWideScreen && config.screenWidthDp >= 730 && config.fontScale <= 1.4f
+    val colors = MaterialTheme.colorScheme
+    val active = scan.hasRoot && scan.packageName.isNotBlank()
+    val working = busy || state.isScanning
+    val overview: LazyListScope.() -> Unit = {
+        item("overview", "overview") {
+            QuickOverview(state, pending, lang, viewModel, { showStatus = true }, { showCloneUidDialog = true })
         }
-
-        if (busy) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
-
-        state.errorMessage?.let { err ->
-            Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = err,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            }
-        }
-        state.statusMessage?.let { msg ->
-            Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = msg,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (state.lastApplySucceeded && scan.packageName.isNotBlank()) {
-                        TextButton(onClick = viewModel::launchSoulKnight) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(bi("Mở Game", "Launch", lang), maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Main Scrollable Content (includes Presets, Account UID Selector, Quick Tools & Checklists)
-        if (state.isScanning) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+    }
+    val options = QuickOptions(state, lang, viewModel, { showHeroPickerDialog = true }, { showGuideDialog = true })
+    val scroll = rememberLazyListState()
+    val optionsScroll = rememberLazyListState()
+    var lastNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    val notice = state.errorMessage ?: state.statusMessage ?: pending.firstOrNull()?.packageName
+    LaunchedEffect(notice) {
+        if (notice != null && lastNotice != notice) scroll.animateScrollToItem(0)
+        lastNotice = notice
+    }
+    Column(Modifier.fillMaxSize().background(colors.background)) {
+        EditorHeader(lang, isCurrentlyDark, viewModel::toggleLanguage,
+            { viewModel.toggleDarkTheme(isCurrentlyDark) }, { showGuideDialog = true })
+        if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+        val gaps = Arrangement.spacedBy(12.dp)
+        if (wide) {
+            Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                LazyColumn(Modifier.weight(1f), state = scroll, contentPadding = PaddingValues(bottom = 20.dp),
+                    verticalArrangement = gaps, content = overview)
+                LazyColumn(Modifier.weight(1.1f), state = optionsScroll, contentPadding = PaddingValues(bottom = 20.dp),
+                    verticalArrangement = gaps, content = options)
             }
         } else {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Control Panel Card: Presets + UID Selector + Quick Tools + Detected Files
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val emeraldAccent = if (isCurrentlyDark) Color(0xFF34D399) else Color(0xFF059669)
-                        val cyanAccent = if (isCurrentlyDark) Color(0xFF22D3EE) else Color(0xFF0284C7)
-                        val magentaAccent = if (isCurrentlyDark) Color(0xFFE879F9) else Color(0xFFA21CAF)
-                        val roseAccent = if (isCurrentlyDark) Color(0xFFFB7185) else Color(0xFFE11D48)
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            AssistChip(
-                                onClick = viewModel::selectNoIapSafe,
-                                enabled = !busy,
-                                colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = emeraldAccent.copy(alpha = 0.14f),
-                                    labelColor = emeraldAccent,
-                                    leadingIconContentColor = emeraldAccent
-                                ),
-                                border = BorderStroke(1.dp, emeraldAccent.copy(alpha = 0.45f)),
-                                leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                label = { Text(bi("No-IAP (Nick chính)", "No-IAP (Main Acc)", lang), fontWeight = FontWeight.Medium) }
-                            )
-                            AssistChip(
-                                onClick = viewModel::selectCloudSafe,
-                                enabled = !busy,
-                                colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = cyanAccent.copy(alpha = 0.14f),
-                                    labelColor = cyanAccent,
-                                    leadingIconContentColor = cyanAccent
-                                ),
-                                border = BorderStroke(1.dp, cyanAccent.copy(alpha = 0.45f)),
-                                leadingIcon = { Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                label = { Text(bi("Chuẩn Cloud", "Cloud Safe", lang), fontWeight = FontWeight.Medium) }
-                            )
-                            AssistChip(
-                                onClick = viewModel::selectAllMax,
-                                enabled = !busy,
-                                colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = magentaAccent.copy(alpha = 0.14f),
-                                    labelColor = magentaAccent,
-                                    leadingIconContentColor = magentaAccent
-                                ),
-                                border = BorderStroke(1.dp, magentaAccent.copy(alpha = 0.45f)),
-                                leadingIcon = { Icon(Icons.Default.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                label = { Text("Full Offline", fontWeight = FontWeight.Medium) }
-                            )
-                            AssistChip(
-                                onClick = viewModel::selectNone,
-                                enabled = !busy,
-                                colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = roseAccent.copy(alpha = 0.12f),
-                                    labelColor = roseAccent,
-                                    leadingIconContentColor = roseAccent
-                                ),
-                                border = BorderStroke(1.dp, roseAccent.copy(alpha = 0.4f)),
-                                leadingIcon = { Icon(Icons.Default.Deselect, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                label = { Text(bi("Bỏ chọn", "Clear All", lang)) }
-                            )
-                        }
-
-                        if (scan.availableUids.isNotEmpty()) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = bi("Tài khoản UID:", "Account UID:", lang),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.align(Alignment.CenterVertically)
-                                )
-                                scan.availableUids.forEach { uid ->
-                                    val isLiveActive = uid.isNotBlank() && uid.equals(scan.detectedActiveUid, ignoreCase = true)
-                                    val chipLabel = when {
-                                        uid.isBlank() -> bi("Khách (không UID)", "Guest (no UID)", lang)
-                                        isLiveActive && scan.availableUids.size > 1 -> bi("UID $uid (Đang dùng)", "UID $uid (Active)", lang)
-                                        else -> "UID $uid"
-                                    }
-                                    FilterChip(
-                                        selected = uid.equals(scan.selectedUid, ignoreCase = true),
-                                        onClick = { viewModel.selectUid(uid) },
-                                        enabled = !busy,
-                                        label = { Text(chipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                    )
-                                }
-                            }
-                            if (scan.selectedUid.isNotBlank()) {
-                                val isManualDifferentFromActive = scan.detectedActiveUid.isNotBlank() &&
-                                    !scan.selectedUid.equals(scan.detectedActiveUid, ignoreCase = true)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isManualDifferentFromActive) Icons.Default.Warning else Icons.Default.Lock,
-                                        contentDescription = null,
-                                        tint = if (isManualDifferentFromActive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = if (isManualDifferentFromActive) {
-                                            bi(
-                                                "Đang chọn thủ công UID ${scan.selectedUid} (game đang đăng nhập UID ${scan.detectedActiveUid} — bấm Làm mới để tự chuyển)",
-                                                "Manually selected UID ${scan.selectedUid} (game is signed in as UID ${scan.detectedActiveUid} — tap Refresh to sync)",
-                                                lang
-                                            )
-                                        } else {
-                                            bi(
-                                                "Khóa chặt theo UID ${scan.selectedUid} — tuyệt đối KHÔNG sửa các file mặc định không có UID",
-                                                "Locked strictly to UID ${scan.selectedUid} — NEVER touches default no-UID files",
-                                                lang
-                                            )
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isManualDifferentFromActive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            AssistChip(
-                                onClick = viewModel::runHealthCheck,
-                                enabled = scan.hasRoot && !busy,
-                                leadingIcon = { Icon(Icons.Default.HealthAndSafety, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                label = { Text(bi("Khám sức khỏe Save", "Save Health Check", lang)) }
-                            )
-                            AssistChip(
-                                onClick = { showCloneUidDialog = true },
-                                enabled = scan.hasRoot && scan.selectedUid.isNotBlank() && !busy,
-                                leadingIcon = { Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                label = { Text(bi("Chuyển / Nhập UID", "Clone / Import UID", lang)) }
-                            )
-                            AssistChip(
-                                onClick = { showHistoryDialog = true },
-                                enabled = !busy,
-                                leadingIcon = { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                label = { Text(bi("Lịch sử hoàn tác (${state.rollbackHistory.size})", "Rollback History (${state.rollbackHistory.size})", lang)) }
-                            )
-                            AssistChip(
-                                onClick = viewModel::launchSoulKnight,
-                                enabled = scan.packageName.isNotBlank() && !busy,
-                                leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                label = { Text(bi("Mở Soul Knight", "Launch Soul Knight", lang)) }
-                            )
-                        }
-
-                        DetectedFilesStrip(targets = scan.targets, lang = lang)
-                    }
-                }
-
-                ImportantNotesCard(
-                    selectedUid = scan.selectedUid,
-                    targets = scan.targets,
-                    autoCreateEnabled = plan.autoCreateMissingModeFiles,
-                    lang = lang,
-                    onOpenFullGuide = { showGuideDialog = true }
-                )
-
-                if (isWideScreen) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            HeroesAndRoomCard(
-                                plan = plan,
-                                totalHeroesCount = scan.availableHeroes.size.coerceAtLeast(42),
-                                totalPetsCount = scan.availablePetsCount.coerceAtLeast(58),
-                                enabled = !busy,
-                                lang = lang,
-                                onUpdate = viewModel::updatePlan,
-                                onOpenHeroPicker = { showHeroPickerDialog = true }
-                            )
-                            CurrenciesCard(plan, !busy, lang, viewModel::updatePlan)
-                        }
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            InventoryAndGearCard(plan, scan.presetCounts, !busy, lang, viewModel::updatePlan)
-                            WeaponsAndModesCard(plan, scan.presetCounts, !busy, lang, viewModel::updatePlan)
-                        }
-                    }
-                } else {
-                    HeroesAndRoomCard(
-                        plan = plan,
-                        totalHeroesCount = scan.availableHeroes.size.coerceAtLeast(42),
-                        totalPetsCount = scan.availablePetsCount.coerceAtLeast(58),
-                        enabled = !busy,
-                        lang = lang,
-                        onUpdate = viewModel::updatePlan,
-                        onOpenHeroPicker = { showHeroPickerDialog = true }
-                    )
-                    CurrenciesCard(plan, !busy, lang, viewModel::updatePlan)
-                    InventoryAndGearCard(plan, scan.presetCounts, !busy, lang, viewModel::updatePlan)
-                    WeaponsAndModesCard(plan, scan.presetCounts, !busy, lang, viewModel::updatePlan)
-                }
-
-                CloudSafetyAuditCard(plan = plan, lang = lang)
-
-                if (state.progressLogs.isNotEmpty()) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(bi("Nhật ký áp dụng", "Execution Log", lang), style = MaterialTheme.typography.titleSmall)
-                            HorizontalDivider()
-                            state.progressLogs.forEach { line ->
-                                Text(
-                                    text = line,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-                        }
-                    }
-                }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = scroll,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp), verticalArrangement = gaps) {
+                overview()
+                options()
             }
         }
-
-        // Responsive Sticky Bottom Action Bar with Vibrant Prism Gradient Apply Button
-        val canApply = scan.hasRoot && !state.isScanning && !busy && plan.selectedCount > 0
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            tonalElevation = 4.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color(0xFF06B6D4),
-                                    Color(0xFF6366F1),
-                                    Color(0xFFD946EF),
-                                    Color(0xFFF59E0B)
-                                )
-                            )
-                        )
-                )
-                if (isCompactWidth) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        FilterChip(
-                            selected = plan.autoCreateSkdbBackup,
-                            onClick = { viewModel.updatePlan { it.copy(autoCreateSkdbBackup = !it.autoCreateSkdbBackup) } },
-                            enabled = !busy,
-                            label = { Text(bi("Backup .skdb", "Auto .skdb", lang), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
-                        )
-                        if (state.rollbackHistory.isNotEmpty()) {
-                            OutlinedButton(
-                                onClick = viewModel::rollbackLatestSession,
-                                enabled = !busy
-                            ) {
-                                Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(bi("Hoàn tác", "Rollback", lang), maxLines = 1, softWrap = false)
-                            }
-                        }
-                        VibrantApplyButton(
-                            label = bi("Áp dụng (${plan.selectedCount})", "Apply (${plan.selectedCount})", lang),
-                            enabled = canApply,
-                            onClick = viewModel::applySelected
-                        )
-                    }
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        FilterChip(
-                            selected = plan.autoCreateSkdbBackup,
-                            onClick = { viewModel.updatePlan { it.copy(autoCreateSkdbBackup = !it.autoCreateSkdbBackup) } },
-                            enabled = !busy,
-                            label = { Text(bi("Tự backup .skdb", "Auto .skdb", lang), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        if (state.rollbackHistory.isNotEmpty()) {
-                            OutlinedButton(
-                                onClick = viewModel::rollbackLatestSession,
-                                enabled = !busy
-                            ) {
-                                Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(bi("Hoàn tác", "Rollback", lang), maxLines = 1, softWrap = false)
-                            }
-                        }
-                        VibrantApplyButton(
-                            label = bi("Áp dụng (${plan.selectedCount})", "Apply (${plan.selectedCount})", lang),
-                            enabled = canApply,
-                            onClick = viewModel::applySelected
-                        )
+        ReviewBar(plan, lang, working, active && !working && !blocked && plan.selectedCount > 0 && !plan.hasMissingCurrency, canRollback,
+            onToggleBackup = { checked -> viewModel.updatePlan { it.copy(autoCreateSkdbBackup = checked) } },
+            onUndo = { viewModel.requestRollback(latest) }, onReview = viewModel::reviewSelected)
+    }
+    if (showStatus) {
+        AlertDialog(
+            onDismissRequest = { showStatus = false },
+            title = { Text(bi("Trạng thái game", "Game status", lang)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (active) {
+                        Text(scan.packageName, fontWeight = FontWeight.SemiBold)
+                        Text(if (scan.preferModernFormat) bi("Định dạng mới", "Modern format", lang)
+                            else bi("Định dạng cũ", "Classic format", lang))
+                        Text(bi("Tệp đã quét", "Scanned files", lang), style = MaterialTheme.typography.titleSmall)
+                        DetectedFilesStrip(scan.targets, lang)
+                    } else {
+                        Text(if (!scan.hasRoot) bi("Cần quyền Root để đọc và ghi dữ liệu game. Trên LDPlayer, bật quyền Root trong Cài đặt, khởi động lại giả lập rồi quét lại.",
+                            "Root access is needed to read and write game data. On LDPlayer, enable root in Settings, restart the emulator and rescan.", lang)
+                            else bi("Kiểm tra gói game trong Cài đặt rồi quét lại.", "Check the game package in Settings and rescan.", lang))
+                        if (scan.rootMessage.isNotBlank()) Text(scan.rootMessage, style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant)
                     }
                 }
-            }
-        }
+            },
+            confirmButton = { TextButton(onClick = { showStatus = false }) { Text(bi("Đóng", "Close", lang)) } }
+        )
+    }
+
+    state.preview?.let { preview ->
+        SavePreviewDialog(preview, lang, !busy && !blocked && !state.isScanning,
+            viewModel::confirmPreview, viewModel::dismissPreview)
     }
 
     if (showGuideDialog) {
@@ -657,15 +239,46 @@ fun QuickModScreen(
         )
     }
 
-    if (showHistoryDialog) {
+    state.pendingRollback?.let { session ->
+        val stillValid = session.matches(scan) && session.missingCount == 0 &&
+            session in state.rollbackHistory && !blocked && !busy && !state.isScanning
+        val uid = session.uid.ifBlank { bi("Khách", "Guest", lang) }
+        val time = remember(session.timestampMs) { SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(Date(session.timestampMs)) }
+        AlertDialog(
+            onDismissRequest = { viewModel.requestRollback(null) },
+            title = { Text(bi("Hoàn tác cho UID $uid?", "Roll back UID $uid?", lang)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${session.packageName}\n$time · ${session.entries.size} ${bi("tệp", if (session.entries.size == 1) "file" else "files", lang)}")
+                    Text(session.summary)
+                    if (session.entries.any { it.appliedHash == null }) {
+                        Text(bi("Phiên cũ chỉ kiểm tra được thời gian sửa tệp. Hãy sao lưu tiến trình hiện tại trước.",
+                            "This older session can only check modification times. Back up your current progress first.", lang))
+                    }
+                    if (!stillValid) Text(bi("Hãy kiểm tra lại tài khoản và lịch sử.",
+                        "Check your account and history again.", lang), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = stillValid, onClick = {
+                    viewModel.requestRollback(null)
+                    viewModel.rollbackSession(session)
+                }) { Text(bi("Hoàn tác", "Rollback", lang)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.requestRollback(null) }) { Text(bi("Hủy", "Cancel", lang)) }
+            }
+        )
+    }
+
+    if (state.showRollbackHistory) {
         RollbackHistoryDialog(
+            scan = scan,
+            enabled = !blocked && !busy && !state.isScanning,
             sessions = state.rollbackHistory,
             lang = lang,
-            onRestore = { session ->
-                showHistoryDialog = false
-                viewModel.rollbackSession(session)
-            },
-            onDismiss = { showHistoryDialog = false }
+            onRestore = viewModel::requestRollback,
+            onDismiss = { viewModel.showRollbackHistory(false) }
         )
     }
 
@@ -688,6 +301,142 @@ fun QuickModScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickOverview(
+    state: QuickModUiState, pending: List<PendingSave>, lang: AppLanguage,
+    viewModel: QuickModViewModel, onInfo: () -> Unit, onClone: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val scan = state.scan
+    val busy = state.isApplying || state.isBusyTool
+    val working = busy || state.isScanning
+    val blocked = pending.any { it.packageName == scan.packageName }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (pending.isNotEmpty()) {
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(bi("Có tệp chờ phục hồi", "Recovery pending", lang), fontWeight = FontWeight.Bold)
+                    pending.forEach { item ->
+                        Text(listOf(item.packageName, item.uid, item.files.joinToString(", "))
+                            .filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                        Text(item.reason(lang), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    TextButton(onClick = viewModel::retryRecovery, enabled = !busy && !state.isScanning) {
+                        Text(bi("Thử phục hồi lại", "Retry recovery", lang))
+                    }
+                }
+            }
+        }
+
+        state.errorMessage?.takeUnless { it == scan.rootMessage }?.let { err ->
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = err,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+        state.statusMessage?.let { msg ->
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = msg,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (!blocked && state.lastApplySucceeded && scan.packageName.isNotBlank()) {
+                        TextButton(onClick = viewModel::launchSoulKnight) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(bi("Mở Game", "Launch", lang), maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+        }
+        GameBanner(scan, lang, state.isScanning, busy, onInfo = onInfo,
+            onSelectPackage = viewModel::selectPackage,
+            onRefresh = { viewModel.rescan(followActiveAccount = true) })
+        if (scan.availableUids.size > 1) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                scan.availableUids.forEach { uid ->
+                    val current = scan.detectedActiveUid.equals(uid, true)
+                    FilterChip(selected = scan.selectedUid.equals(uid, true), enabled = !working,
+                        onClick = { viewModel.selectUid(uid) }, label = {
+                            Text("UID $uid" + if (current) bi(" · Đang dùng", " · Active", lang) else "")
+                        })
+                }
+            }
+            if (scan.detectedActiveUid.isNotBlank() && !scan.selectedUid.equals(scan.detectedActiveUid, true)) {
+                Text(bi("Game đang dùng UID ${scan.detectedActiveUid}. Hãy quét lại để đồng bộ.",
+                    "Game signed in as ${scan.detectedActiveUid}. Rescan to sync.", lang), color = colors.error)
+            }
+        }
+        ToolShortcuts(lang, scan, working, blocked, viewModel::runHealthCheck, onClone,
+            { viewModel.showRollbackHistory(true) }, viewModel::launchSoulKnight)
+        PresetPicker(lang, state, working, viewModel)
+    }
+}
+
+@Composable
+private fun QuickOptions(
+    state: QuickModUiState, lang: AppLanguage, viewModel: QuickModViewModel,
+    onHeroes: () -> Unit, onGuide: () -> Unit
+): LazyListScope.() -> Unit {
+    val scan = state.scan
+    val plan = state.plan
+    val working = state.isApplying || state.isBusyTool || state.isScanning
+    val heroes = plan.heroesAndRoomOptions()
+    val currencies = plan.currenciesOptions()
+    val gear = plan.inventoryAndGearOptions()
+    val modes = plan.weaponsAndModesOptions()
+    val update = remember(viewModel) { viewModel::updatePlan }
+    return {
+        item("options", "title") {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(bi("Tùy chỉnh", "Customize", lang), Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(bi("Đã chọn ${plan.selectedCount} mục", "${plan.selectedCount} selected", lang),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item("heroes", "group") {
+            HeroesAndRoomCard(heroes, scan.availableHeroes.size.coerceAtLeast(42), scan.availablePetsCount.coerceAtLeast(58),
+                !working, lang, update, onHeroes)
+        }
+        item("currencies", "group") {
+            CurrenciesCard(currencies, scan.localFishChips, !working, lang, update)
+            if (plan.hasMissingCurrency) {
+                Text(
+                    bi("Nhập số hoặc bỏ chọn ô tiền tệ đang trống để xem trước.",
+                        "Enter an amount or uncheck the empty currency to preview.", lang),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+        }
+        item("inventory", "group") { InventoryAndGearCard(gear, scan.presetCounts, !working, lang, update) }
+        item("weapons", "group") { WeaponsAndModesCard(modes, scan.presetCounts, !working, lang, update) }
+        item("audit", "audit") { CloudSafetyAuditCard(plan, lang) }
+        item("notes", "notes") {
+            ImportantNotesCard(scan.selectedUid, scan.targets, plan.autoCreateMissingModeFiles, lang, onGuide)
+        }
+        if (state.progressLogs.isNotEmpty()) item("logs", "logs") {
+            Column {
+                Text(bi("Nhật ký áp dụng", "Execution log", lang), style = MaterialTheme.typography.titleSmall)
+                state.progressLogs.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ImportantNotesCard(
     selectedUid: String,
@@ -696,7 +445,7 @@ private fun ImportantNotesCard(
     lang: AppLanguage,
     onOpenFullGuide: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
@@ -717,8 +466,8 @@ private fun ImportantNotesCard(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = bi(
-                        "Lưu ý & Miễn trừ trách nhiệm (bấm để ${if (expanded) "thu gọn" else "xem"})",
-                        "Notes & Disclaimer (tap to ${if (expanded) "collapse" else "view"})",
+                        "Lưu ý và trách nhiệm",
+                        "Notes and disclaimer",
                         lang
                     ),
                     style = MaterialTheme.typography.titleSmall,
@@ -732,12 +481,12 @@ private fun ImportantNotesCard(
                     tint = MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
-            if (expanded) {
+            ExpandableBody(expanded) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
                     bi(
-                        "• Cách dùng nhanh: Đăng nhập game → chọn mục cần sửa → bấm 'Áp dụng' → mở game chơi.",
-                        "• Quick steps: Sign in to the game → pick options → tap 'Apply' → launch game.",
+                        "• Cách dùng nhanh: Đăng nhập game → chọn mục cần sửa → bấm 'Xem trước' → 'Áp dụng' → mở game chơi.",
+                        "• Quick steps: Sign in to the game → pick options → tap 'Review' → 'Apply' → launch game.",
                         lang
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -789,6 +538,8 @@ private fun SoulKnightNotesDialog(
     onDismiss: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    val version = remember(context) { context.editorVersion() }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Info, contentDescription = null) },
@@ -800,8 +551,8 @@ private fun SoulKnightNotesDialog(
             ) {
                 Text(
                     bi(
-                        "npdmVNEditor v1.3.2 (Soul Knight 8.8.1) • Được tạo bởi Nguyễn Phan Đức Mạnh",
-                        "npdmVNEditor v1.3.2 (Soul Knight 8.8.1) • Created by Nguyễn Phan Đức Mạnh",
+                        "npdmVNEditor v$version (Soul Knight 8.8.1) • Được tạo bởi Nguyễn Phan Đức Mạnh",
+                        "npdmVNEditor v$version (Soul Knight 8.8.1) • Created by Nguyễn Phan Đức Mạnh",
                         lang
                     ),
                     style = MaterialTheme.typography.labelMedium,
@@ -832,10 +583,10 @@ private fun SoulKnightNotesDialog(
                     bi(
                         "1. Mở Soul Knight, đăng nhập tài khoản trước rồi thoát game.\n" +
                             "2. Mở npdmVNEditor, chọn gói phù hợp ('No-IAP' cho nick chính hoặc 'Full Offline' để mở hết).\n" +
-                            "3. Bấm 'Áp dụng' rồi mở game chơi. Nếu muốn quay lại như cũ, bấm 'Hoàn tác'.",
+                            "3. Bấm 'Xem trước', kiểm tra UID và chọn 'Áp dụng' rồi mở game chơi. Nếu muốn quay lại như cũ, bấm 'Hoàn tác'.",
                         "1. Open Soul Knight, sign in to your account, then close the game.\n" +
                             "2. Open npdmVNEditor and pick a preset ('No-IAP' for main account or 'Full Offline' to unlock all).\n" +
-                            "3. Tap 'Apply' and launch the game. Tap 'Rollback' anytime to restore.",
+                            "3. Tap 'Review', check the UID, then tap 'Apply' and launch the game. Tap 'Rollback' anytime to restore.",
                         lang
                     ),
                     style = MaterialTheme.typography.bodySmall
@@ -1080,6 +831,8 @@ private fun HeroPickerDialog(
 
 @Composable
 private fun RollbackHistoryDialog(
+    scan: QuickModScanResult,
+    enabled: Boolean,
     sessions: List<QuickRollbackSession>,
     lang: AppLanguage,
     onRestore: (QuickRollbackSession) -> Unit,
@@ -1089,7 +842,7 @@ private fun RollbackHistoryDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.History, contentDescription = null) },
-        title = { Text(bi("Lịch sử hoàn tác bền vững (${sessions.size})", "Persistent Rollback History (${sessions.size})", lang)) },
+        title = { Text(bi("Lịch sử hoàn tác (${sessions.size})", "Rollback History (${sessions.size})", lang)) },
         text = {
             if (sessions.isEmpty()) {
                 Text(
@@ -1103,16 +856,31 @@ private fun RollbackHistoryDialog(
                 val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.42f).dp.coerceIn(110.dp, 320.dp)
                 LazyColumn(modifier = Modifier.heightIn(max = maxListHeight)) {
                     items(sessions, key = { it.id }) { s ->
+                        val reason = when {
+                            s.missingCount > 0 -> bi(
+                                "Có ${s.missingCount} bản gốc bị thiếu hoặc hỏng. Hãy tìm bản .skdb trong Sao lưu.",
+                                "${s.missingCount} missing or damaged ${if (s.missingCount == 1) "original" else "originals"}. Look for a .skdb in Backups.", lang)
+                            !scan.hasRoot -> bi("Cần quyền Root để khôi phục.", "Root access is required to restore.", lang)
+                            s.packageName != scan.packageName -> bi("Hãy chuyển sang ${s.packageName}.",
+                                "Switch to ${s.packageName}.", lang)
+                            !s.matches(scan) -> bi("Hãy chuyển sang tài khoản của phiên này.",
+                                "Switch to this session’s account.", lang)
+                            else -> null
+                        }
                         ListItem(
                             headlineContent = { Text(s.summary, style = MaterialTheme.typography.bodyMedium) },
                             supportingContent = {
-                                Text(
-                                    "${fmt.format(Date(s.timestampMs))} • UID ${s.uid.ifBlank { bi("Khách", "Guest", lang) }} • ${s.entries.size} ${bi("tệp", "files", lang)}",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                                Column {
+                                    Text(
+                                        "${fmt.format(Date(s.timestampMs))} • UID ${s.uid.ifBlank { bi("Khách", "Guest", lang) }} • ${s.entries.size} ${bi("tệp", if (s.entries.size == 1) "file" else "files", lang)}",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                    if (reason != null) Text(reason, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error)
+                                }
                             },
                             trailingContent = {
-                                TextButton(onClick = { onRestore(s) }) {
+                                TextButton(enabled = enabled && reason == null, onClick = { onRestore(s) }) {
                                     Text(bi("Khôi phục", "Restore", lang))
                                 }
                             }
@@ -1239,77 +1007,86 @@ private fun DetectedFilesStrip(targets: QuickModTargets, lang: AppLanguage) {
 }
 
 @Composable
-private fun VibrantApplyButton(
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit
+private fun SavePreviewDialog(
+    preview: QuickPreview, lang: AppLanguage, enabled: Boolean, onApply: () -> Unit, onDismiss: () -> Unit
 ) {
-    val gradient = Brush.horizontalGradient(
-        if (enabled) {
-            listOf(Color(0xFF06B6D4), Color(0xFF6366F1), Color(0xFFEC4899))
-        } else {
-            listOf(
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-            )
-        }
+    var expanded by remember(preview) { mutableStateOf<String?>(null) }
+    var page by remember(preview) { mutableStateOf(0) }
+    val count = preview.files.size
+    val created = preview.files.count { it.created }
+    val modified = count - created
+    val uid = preview.uid.ifBlank { bi("Khách", "Guest", lang) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(bi("Xem trước thay đổi", "Review changes", lang)) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    Text(preview.packageName, style = MaterialTheme.typography.bodySmall)
+                    Text("UID $uid · " + if (preview.modern) bi("Định dạng mới", "Modern", lang)
+                        else bi("Định dạng cũ", "Classic", lang), fontWeight = FontWeight.SemiBold)
+                    Text(if (count == 0) bi("Không có thay đổi. Sẽ không ghi tệp hay tạo phiên hoàn tác.",
+                        "No changes. No files or rollback session will be created.", lang)
+                        else bi("Sửa $modified tệp · Tạo $created tệp", "Update $modified · Create $created", lang))
+                    val fish = preview.fishChipsTarget
+                    Text(
+                        if (fish == null) bi("Cá khô · Giữ nguyên", "Fish Chips · Unchanged", lang)
+                        else bi("Cá khô · Đặt thành $fish trong kho đồ", "Fish Chips · Set inventory to $fish", lang),
+                        color = if (fish == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (fish != null) Text(
+                        bi("Số dư trong game có thể khác. Sau khi vào game, quay lại và bấm Quét lại để đối chiếu.",
+                            "The in-game balance may differ. After opening the game, return and tap Rescan to compare.", lang),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (preview.backup && count > 0) Text(bi("Sao lưu .skdb trước khi ghi", "Back up to .skdb before writing", lang))
+                }
+                items(preview.skipped) { Text("• $it", color = MaterialTheme.colorScheme.error) }
+                preview.files.forEach { file ->
+                    val open = expanded == file.name
+                    item(key = file.name) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth().clickable { page = 0; expanded = if (open) null else file.name }) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(file.name, fontWeight = FontWeight.SemiBold)
+                                val action = if (file.created) bi("Tạo mới", "Create", lang) else bi("Sửa", "Update", lang)
+                                val detail = if (open) bi("Thu gọn", "Collapse", lang) else bi("Xem chi tiết", "Details", lang)
+                                Text("$action · $detail (${file.changes.size})", color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                    if (open && file.changes.size > 200) item("page:${file.name}", "pager") {
+                        val last = file.changes.lastIndex / 200
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = { page = (page - 1).coerceAtLeast(0) }, enabled = page > 0) { Text(bi("Trước", "Previous", lang)) }
+                            Text("${page + 1} / ${last + 1}")
+                            TextButton(onClick = { page = (page + 1).coerceAtMost(last) }, enabled = page < last) { Text(bi("Sau", "Next", lang)) }
+                        }
+                    }
+                    if (open) items(file.changes.subList(page * 200, minOf(file.changes.size, (page + 1) * 200)),
+                        contentType = { "change" }) { change ->
+                        Column(Modifier.padding(horizontal = 8.dp)) {
+                            Text(change.field, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                            Text((change.before ?: "∅") + " → " + (change.after ?: "∅"))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (count > 0) Button(onClick = onApply, enabled = enabled) {
+                Text(bi("Áp dụng ($count)", "Apply ($count)", lang))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(bi("Đóng", "Close", lang)) } }
     )
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            contentColor = Color.White,
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        ),
-        contentPadding = PaddingValues(0.dp),
-        shape = RoundedCornerShape(20.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .background(gradient, shape = RoundedCornerShape(20.dp))
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(label, maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun VibrantGroupCard(
-    accentStart: Color,
-    accentEnd: Color,
-    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
-) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, accentStart.copy(alpha = 0.42f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(Brush.horizontalGradient(listOf(accentStart, accentEnd)))
-            )
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                content = content
-            )
-        }
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeroesAndRoomCard(
-    plan: QuickModPlan,
+    plan: HeroesAndRoomOptions,
     totalHeroesCount: Int,
     totalPetsCount: Int,
     enabled: Boolean,
@@ -1317,22 +1094,12 @@ private fun HeroesAndRoomCard(
     onUpdate: ((QuickModPlan) -> QuickModPlan) -> Unit,
     onOpenHeroPicker: () -> Unit
 ) {
-    val accent = Color(0xFF06B6D4)
-    VibrantGroupCard(accentStart = accent, accentEnd = Color(0xFF3B82F6)) {
+    val accent = MaterialTheme.colorScheme.primary
+    val flags = with(plan) { listOf(unlockHeroes, maxHeroLevels, unlockSkins, unlockSkills, unlockPets, enableRebornCard, maxRoomObjects) }
+    EditGroup(Icons.Rounded.People, bi("Nhân vật và kỹ năng", "Heroes and skills", lang),
+        flags.count { it }, flags.size, accent, lang) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    bi("1. Tướng, Skin, Kỹ năng & Phòng khách", "1. Heroes, Skins, Skills & Living Room", lang),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = accent
-                )
-                Text(
-                    bi("Tự động đồng bộ game.data ↔ playerprefs.xml", "Auto-synced game.data ↔ playerprefs.xml", lang),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(bi("Chọn nhân vật", "Choose heroes", lang), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             AssistChip(
                 onClick = onOpenHeroPicker,
                 enabled = enabled,
@@ -1383,11 +1150,11 @@ private fun HeroesAndRoomCard(
             } else {
                 bi("${plan.selectedHeroes.size} tướng đã chọn", "${plan.selectedHeroes.size} selected", lang)
             }
-            CheckRow(bi("Mở khóa Nhân vật ($scopeSuffix)", "Unlock Heroes ($scopeSuffix)", lang), plan.unlockHeroes, enabled) {
+            CheckRow(bi("Mở khóa $scopeSuffix", "Unlock Heroes ($scopeSuffix)", lang), plan.unlockHeroes, enabled) {
                 onUpdate { p -> p.copy(unlockHeroes = it) }
             }
             CheckRow(
-                bi("Nâng cấp Max cấp độ nhân vật (Lv.7 chuẩn game)", "Upgrade Hero Levels to Max (Legit Lv.7)", lang),
+                bi("Nâng nhân vật lên cấp 7", "Upgrade heroes to level 7", lang),
                 plan.maxHeroLevels,
                 enabled
             ) {
@@ -1396,12 +1163,12 @@ private fun HeroesAndRoomCard(
             CheckRow(
                 label = when {
                     plan.gemSkinsOnly -> bi(
-                        "Mở khóa Skin mua bằng Gems — No-IAP ($scopeSuffix)",
+                        "Mở trang phục mua bằng đá quý ($scopeSuffix)",
                         "Unlock Gem-Only Skins — No-IAP ($scopeSuffix)",
                         lang
                     )
                     else -> bi(
-                        "Mở khóa Full 100% toàn bộ Skin tướng ($scopeSuffix)",
+                        "Mở tất cả trang phục ($scopeSuffix)",
                         "Unlock Full 100% Hero Skins ($scopeSuffix)",
                         lang
                     )
@@ -1413,7 +1180,7 @@ private fun HeroesAndRoomCard(
             }
             if (plan.unlockSkins) {
                 SubCheckRow(
-                    bi("Chỉ mở skin mua bằng Gems (No-IAP, bỏ qua skin nạp tiền)", "Gem skins only (No-IAP, skip paid/negative skins)", lang),
+                    bi("Chỉ mở trang phục mua bằng đá quý", "Gem skins only (No-IAP, skip paid/negative skins)", lang),
                     plan.gemSkinsOnly,
                     enabled
                 ) {
@@ -1421,7 +1188,7 @@ private fun HeroesAndRoomCard(
                 }
                 if (!plan.gemSkinsOnly) {
                     SubCheckRow(
-                        bi("Chỉ mở skin cơ bản (bỏ qua slot 0 / ≤ -6)", "Basic skins only (skip 0 / ≤ -6 slots)", lang),
+                        bi("Chỉ mở trang phục cơ bản (bỏ qua 0 và ≤ −6)", "Basic skins only (skip 0 / ≤ -6 slots)", lang),
                         plan.skipRestrictedSkins,
                         enabled
                     ) {
@@ -1429,16 +1196,16 @@ private fun HeroesAndRoomCard(
                     }
                 }
             }
-            CheckRow(bi("Mở khóa Full Kỹ năng 1/2/3 ($scopeSuffix)", "Unlock All Skills 1/2/3 ($scopeSuffix)", lang), plan.unlockSkills, enabled) {
+            CheckRow(bi("Mở kỹ năng 1, 2 và 3 ($scopeSuffix)", "Unlock All Skills 1/2/3 ($scopeSuffix)", lang), plan.unlockSkills, enabled) {
                 onUpdate { p -> p.copy(unlockSkills = it) }
             }
-            CheckRow(bi("Mở khóa Full $totalPetsCount Thú cưng", "Unlock All $totalPetsCount Pets", lang), plan.unlockPets, enabled) {
+            CheckRow(bi("Mở khóa $totalPetsCount thú cưng", "Unlock All $totalPetsCount Pets", lang), plan.unlockPets, enabled) {
                 onUpdate { p -> p.copy(unlockPets = it) }
             }
-            CheckRow(bi("Bật Thẻ Hồi Sinh Miễn Phí (rebornCard)", "Enable Free Revive Card (rebornCard)", lang), plan.enableRebornCard, enabled) {
+            CheckRow(bi("Bật thẻ hồi sinh miễn phí", "Enable Free Revive Card (rebornCard)", lang), plan.enableRebornCard, enabled) {
                 onUpdate { p -> p.copy(enableRebornCard = it) }
             }
-            CheckRow(bi("Nâng Max cấp 5 toàn bộ 5 đồ Phòng khách", "Max Level 5 All 5 Living Room Furniture", lang), plan.maxRoomObjects, enabled) {
+            CheckRow(bi("Nâng 5 vật dụng phòng khách lên cấp 5", "Max Level 5 All 5 Living Room Furniture", lang), plan.maxRoomObjects, enabled) {
                 onUpdate { p -> p.copy(maxRoomObjects = it) }
             }
     }
@@ -1446,23 +1213,19 @@ private fun HeroesAndRoomCard(
 
 @Composable
 private fun CurrenciesCard(
-    plan: QuickModPlan,
+    plan: CurrenciesOptions,
+    localFish: Long?,
     enabled: Boolean,
     lang: AppLanguage,
     onUpdate: ((QuickModPlan) -> QuickModPlan) -> Unit
 ) {
-    val accent = Color(0xFFF59E0B)
-    VibrantGroupCard(accentStart = accent, accentEnd = Color(0xFFEA580C)) {
-        Text(
-            bi("2. Tiền tệ (tích ô nào mới sửa ô đó)", "2. Currencies (only checked fields are edited)", lang),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = accent
-        )
-        Spacer(modifier = Modifier.height(4.dp))
+    val flags = with(plan) { listOf(editGems, editFishChips, editSeasonCoins, editEscapeMoney) }
+    EditGroup(Icons.Rounded.Diamond, bi("Tiền tệ", "Currencies", lang),
+        flags.count { it }, flags.size, MaterialTheme.colorScheme.tertiary, lang) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CurrencyCheckRow(
-                label = bi("Đá quý (Gems)", "Gems", lang),
+                lang = lang,
+                label = bi("Đá quý", "Gems", lang),
                 checked = plan.editGems,
                 value = plan.gemsValue,
                 maxValue = SoulKnightQuickPatchEngine.MAX_GEMS,
@@ -1471,7 +1234,8 @@ private fun CurrenciesCard(
                 onValue = { v -> onUpdate { it.copy(gemsValue = v) } }
             )
             CurrencyCheckRow(
-                label = bi("Cá khô / Fish Chips (Rủi ro cao — tiền IAP)", "Fish Chips (High Risk — IAP Currency)", lang),
+                lang = lang,
+                label = bi("Cá khô (IAP, rủi ro cao)", "Fish Chips (High Risk — IAP Currency)", lang),
                 checked = plan.editFishChips,
                 value = plan.fishChipsValue,
                 maxValue = SoulKnightQuickPatchEngine.MAX_FISH_CHIPS,
@@ -1479,8 +1243,17 @@ private fun CurrenciesCard(
                 onChecked = { c -> onUpdate { it.copy(editFishChips = c) } },
                 onValue = { v -> onUpdate { it.copy(fishChipsValue = v) } }
             )
+            Text(
+                text = if (localFish == null) bi("Chưa đọc được Cá khô trong kho đồ.", "Fish Chips inventory unavailable.", lang)
+                    else bi("Cá khô trong kho · $localFish", "Fish Chips in inventory · $localFish", lang),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (localFish == null && plan.editFishChips) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)
+            )
             CurrencyCheckRow(
-                label = bi("Xu Mùa giải (Season Coin)", "Season Coins", lang),
+                lang = lang,
+                label = bi("Xu mùa giải", "Season Coins", lang),
                 checked = plan.editSeasonCoins,
                 value = plan.seasonCoinsValue,
                 maxValue = SoulKnightQuickPatchEngine.MAX_SEASON_COINS,
@@ -1489,7 +1262,8 @@ private fun CurrenciesCard(
                 onValue = { v -> onUpdate { it.copy(seasonCoinsValue = v) } }
             )
             CurrencyCheckRow(
-                label = bi("Tiền Sắt Đảo Điên (Escape Money)", "Escape Iron Money", lang),
+                lang = lang,
+                label = bi("Tiền sắt Đảo Điên", "Escape Iron Money", lang),
                 checked = plan.editEscapeMoney,
                 value = plan.escapeMoneyValue,
                 maxValue = SoulKnightQuickPatchEngine.MAX_ESCAPE_MONEY,
@@ -1504,29 +1278,18 @@ private fun CurrenciesCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InventoryAndGearCard(
-    plan: QuickModPlan,
+    plan: InventoryAndGearOptions,
     counts: PresetCounts,
     enabled: Boolean,
     lang: AppLanguage,
     onUpdate: ((QuickModPlan) -> QuickModPlan) -> Unit
 ) {
-    val accent = Color(0xFF10B981)
-    VibrantGroupCard(accentStart = accent, accentEnd = Color(0xFF14B8A6)) {
-        Text(
-            bi("3. Kho đồ, Bản vẽ, Trang sức & Vườn", "3. Inventory, Blueprints, Jewelry & Garden", lang),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = accent
-        )
-        Text(
-            bi("Tự sửa đúng tệp item_data theo UID & định dạng (.data.new / .data)", "Auto-targets UID item_data & format (.data.new / .data)", lang),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(4.dp))
+    val flags = with(plan) { listOf(fullMaterials, fullSeeds, fullBlueprints, fullTickets, unlockGardenAndMoto, fullMythicWeapons, fullJewelry) }
+    EditGroup(Icons.Rounded.Inventory2, bi("Kho đồ và trang bị", "Inventory and gear", lang),
+        flags.count { it }, flags.size, MaterialTheme.colorScheme.secondary, lang) {
             CheckRow(
                 bi(
-                    "Nạp Full ${counts.materials} Nguyên liệu, Mảnh phép, Mảnh skin, Cơ giáp & Băng nhạc (x${plan.materialQty})",
+                    "Thêm ${counts.materials} loại nguyên liệu, mảnh ghép, cơ giáp và băng nhạc (×${plan.materialQty})",
                     "Add All ${counts.materials} Materials, Fragments, Mech Parts, Skill Books & Tapes (x${plan.materialQty})",
                     lang
                 ),
@@ -1551,7 +1314,7 @@ private fun InventoryAndGearCard(
                 }
             }
             CheckRow(
-                bi("Nạp Full ${counts.seeds} Hạt giống vườn (x${plan.seedQty})", "Add All ${counts.seeds} Garden Seeds (x${plan.seedQty})", lang),
+                bi("Thêm ${counts.seeds} loại hạt giống (×${plan.seedQty})", "Add All ${counts.seeds} Garden Seeds (x${plan.seedQty})", lang),
                 plan.fullSeeds,
                 enabled
             ) {
@@ -1565,28 +1328,29 @@ private fun InventoryAndGearCard(
                 onUpdate { p -> p.copy(fullBlueprints = it) }
             }
             CheckRow(
-                bi("Nạp Full ${counts.tickets} Phiếu vũ khí/hệ số (x${plan.ticketQty})", "Add All ${counts.tickets} Vouchers & Tickets (x${plan.ticketQty})", lang),
+                bi("Nạp ${counts.tickets} loại phiếu, vé dùng thử và lông vũ Boss Rush (×${plan.ticketQty}), kèm vé đặc biệt",
+                    "Add ${counts.tickets} voucher types, trial tickets and Boss Rush feathers (×${plan.ticketQty}), plus special tickets", lang),
                 plan.fullTickets,
                 enabled
             ) {
                 onUpdate { p -> p.copy(fullTickets = it) }
             }
             CheckRow(
-                bi("Mở khóa Full 6 Ô Vườn, Xe Máy & Đòn tay không", "Unlock All 6 Garden Plots, Motorcycle & Bare-Hand Styles", lang),
+                bi("Mở 6 ô vườn, xe máy và đòn tay không", "Unlock All 6 Garden Plots, Motorcycle & Bare-Hand Styles", lang),
                 plan.unlockGardenAndMoto,
                 enabled
             ) {
                 onUpdate { p -> p.copy(unlockGardenAndMoto = it) }
             }
             CheckRow(
-                bi("Mở khóa Full ${counts.mythicWeapons} Vũ khí Thần thoại cấp 3", "Unlock All ${counts.mythicWeapons} Mythic Weapons (Lv.3)", lang),
+                bi("Mở ${counts.mythicWeapons} vũ khí thần thoại cấp 3", "Unlock All ${counts.mythicWeapons} Mythic Weapons (Lv.3)", lang),
                 plan.fullMythicWeapons,
                 enabled
             ) {
                 onUpdate { p -> p.copy(fullMythicWeapons = it) }
             }
             CheckRow(
-                bi("Mở khóa Full ${counts.jewelry} Trang sức (độ bền chuẩn 100)", "Unlock All ${counts.jewelry} Jewelry (Legit Durability 100)", lang),
+                bi("Mở ${counts.jewelry} trang sức (độ bền 100)", "Unlock All ${counts.jewelry} Jewelry (Legit Durability 100)", lang),
                 plan.fullJewelry,
                 enabled
             ) {
@@ -1597,31 +1361,21 @@ private fun InventoryAndGearCard(
 
 @Composable
 private fun WeaponsAndModesCard(
-    plan: QuickModPlan,
+    plan: WeaponsAndModesOptions,
     counts: PresetCounts,
     enabled: Boolean,
     lang: AppLanguage,
     onUpdate: ((QuickModPlan) -> QuickModPlan) -> Unit
 ) {
-    val forgeVi = String.format(Locale.GERMAN, "%,d", counts.forgeWeapons)
-    val forgeEn = String.format(Locale.US, "%,d", counts.forgeWeapons)
-    val accent = Color(0xFFA855F7)
-    VibrantGroupCard(accentStart = accent, accentEnd = Color(0xFFEC4899)) {
-        Text(
-            bi("4. Màn chơi, Chế độ, Vũ khí & Mùa giải", "4. Stages, Modes, Weapons & Seasons", lang),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = accent
-        )
-        Text(
-            bi("Tự động mở khóa các màn/chế độ & vá từng file chuyên biệt đúng UID", "Auto-unlocks modes/stages & patches UID shard files", lang),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(4.dp))
+    val forgeVi = remember(counts.forgeWeapons) { String.format(Locale.GERMAN, "%,d", counts.forgeWeapons) }
+    val forgeEn = remember(counts.forgeWeapons) { String.format(Locale.US, "%,d", counts.forgeWeapons) }
+    val flags = with(plan) { listOf(fullWeaponEvolutions, unlockAllForgeWeapons, fullSeasonChipsAndSkills,
+        expandEscapeStorage, fullMonsterRise, fullKillEffects, unlockAllGameModes, unlockEscapeMapsAndBase, unlockEscapeCraftBlueprints) }
+    EditGroup(Icons.Rounded.SportsEsports, bi("Vũ khí và chế độ chơi", "Weapons and modes", lang),
+        flags.count { it }, flags.size, MaterialTheme.colorScheme.primary, lang) {
             CheckRow(
                 bi(
-                    "Mở Full Chế độ chơi, Sảnh & Độ khó (Badass, Boss Rush, Cội Nguồn, Ma Trận, Tier 1–3)",
+                    "Mở các chế độ chơi, sảnh và độ khó (Badass, Boss Rush, Cội Nguồn, Ma Trận, Tier 1–3)",
                     "Unlock All Game Modes, Lobby Areas & Tiers (Badass, Boss Rush, Origin, Matrix, Tier 1–3)",
                     lang
                 ),
@@ -1654,7 +1408,7 @@ private fun WeaponsAndModesCard(
             }
             CheckRow(
                 bi(
-                    "Tự khởi tạo file Đảo Điên / Quái vật / Hiệu ứng nếu nick mới chưa có",
+                    "Tự tạo tệp Đảo Điên, Quái vật và Hiệu ứng còn thiếu",
                     "Auto-create missing Escape / Monster Rise / Misc files for fresh accounts",
                     lang
                 ),
@@ -1664,28 +1418,28 @@ private fun WeaponsAndModesCard(
                 onUpdate { p -> p.copy(autoCreateMissingModeFiles = it) }
             }
             CheckRow(
-                bi("Mở Full ${counts.weaponEvolutions} Vũ khí Tiến hóa & Skin vũ khí", "Unlock All ${counts.weaponEvolutions} Weapon Evolutions & Weapon Skins", lang),
+                bi("Mở ${counts.weaponEvolutions} vũ khí tiến hóa và trang phục vũ khí", "Unlock All ${counts.weaponEvolutions} Weapon Evolutions & Weapon Skins", lang),
                 plan.fullWeaponEvolutions,
                 enabled
             ) {
                 onUpdate { p -> p.copy(fullWeaponEvolutions = it) }
             }
             CheckRow(
-                bi("Mở Rèn & Sổ tay Full $forgeVi Vũ khí (Bàn Rèn + Hầm ≥ 8 lần)", "Unlock All $forgeEn Weapons in Forge Table & Cellar (≥ 8 pickups)", lang),
+                bi("Mở $forgeVi vũ khí tại bàn rèn và hầm (≥ 8 lần)", "Unlock All $forgeEn Weapons in Forge Table & Cellar (≥ 8 pickups)", lang),
                 plan.unlockAllForgeWeapons,
                 enabled
             ) {
                 onUpdate { p -> p.copy(unlockAllForgeWeapons = it) }
             }
             CheckRow(
-                bi("Nạp Full ${counts.seasonChips} Chip Lv.10 + Kỹ năng Mùa giải", "Max All ${counts.seasonChips} Season Chips (Lv.10) + Season Skills", lang),
+                bi("Mở ${counts.seasonChips} chip cấp 10 và kỹ năng mùa giải", "Max All ${counts.seasonChips} Season Chips (Lv.10) + Season Skills", lang),
                 plan.fullSeasonChipsAndSkills,
                 enabled
             ) {
                 onUpdate { p -> p.copy(fullSeasonChipsAndSkills = it) }
             }
             CheckRow(
-                bi("Mở rộng Túi/Kho/Két Đảo Điên (70 / 320 / 2 — chuẩn game)", "Expand Escape Storage (70 Bag / 320 Warehouse / 2 Safe)", lang),
+                bi("Mở rộng túi, kho và két Đảo Điên (70 / 320 / 2)", "Expand Escape Storage (70 Bag / 320 Warehouse / 2 Safe)", lang),
                 plan.expandEscapeStorage,
                 enabled
             ) {
@@ -1699,7 +1453,7 @@ private fun WeaponsAndModesCard(
                 onUpdate { p -> p.copy(fullMonsterRise = it) }
             }
             CheckRow(
-                bi("Mở khóa Full ${counts.killEffects} Hiệu ứng kết liễu (misc_data)", "Unlock All ${counts.killEffects} Kill Effects (misc_data)", lang),
+                bi("Mở ${counts.killEffects} hiệu ứng kết liễu", "Unlock All ${counts.killEffects} Kill Effects (misc_data)", lang),
                 plan.fullKillEffects,
                 enabled
             ) {
@@ -1719,10 +1473,10 @@ private fun CheckRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
             .padding(vertical = 2.dp)
     ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(10.dp))
         Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
     }
 }
@@ -1738,7 +1492,7 @@ private fun SubCheckRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
             .padding(start = 16.dp, top = 2.dp, bottom = 2.dp)
     ) {
         Icon(
@@ -1747,7 +1501,7 @@ private fun SubCheckRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp)
         )
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(10.dp))
         Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
     }
 }
@@ -1756,28 +1510,25 @@ private fun SubCheckRow(
 private fun SectionHeaderRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
-    tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface
+    tint: Color = MaterialTheme.colorScheme.primary
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
         Text(title, style = MaterialTheme.typography.titleSmall, color = tint)
     }
 }
 
 @Composable
 private fun CurrencyCheckRow(
+    lang: AppLanguage,
     label: String,
     checked: Boolean,
-    value: Long,
+    value: Long?,
     maxValue: Long,
     enabled: Boolean,
     onChecked: (Boolean) -> Unit,
-    onValue: (Long) -> Unit
+    onValue: (Long?) -> Unit
 ) {
-    var text by remember(value) { mutableStateOf(value.toString()) }
     val fieldWidth = if (LocalConfiguration.current.screenWidthDp < 400) 116.dp else 135.dp
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1790,20 +1541,22 @@ private fun CurrencyCheckRow(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f).clickable(enabled = enabled) { onChecked(!checked) }
         )
+        if (!checked) {
+            Box(Modifier.width(fieldWidth).heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    bi("Giữ nguyên", "Unchanged", lang),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            return@Row
+        }
         OutlinedTextField(
-            value = text,
-            onValueChange = { raw ->
-                val digits = raw.filter { it.isDigit() }
-                if (digits.isEmpty()) {
-                    text = ""
-                } else {
-                    val parsed = digits.toLongOrNull() ?: maxValue
-                    val clamped = parsed.coerceIn(0L, maxValue)
-                    text = clamped.toString()
-                    onValue(clamped)
-                }
-            },
-            enabled = enabled && checked,
+            value = value?.toString().orEmpty(),
+            onValueChange = { raw -> onValue(parseCurrencyInput(raw, maxValue)) },
+            isError = value == null,
+            placeholder = { Text(bi("Nhập số", "Amount", lang)) },
+            enabled = enabled,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.width(fieldWidth)

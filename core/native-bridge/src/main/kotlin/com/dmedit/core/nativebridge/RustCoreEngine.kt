@@ -68,22 +68,29 @@ class RustCoreEngine @Inject constructor() {
         "libdmedit_core.so chưa được nạp (${RustCoreJni.loadError})"
     }
 
+    @Volatile private var encodedProfile: Pair<GameProfile, String>? = null
+
+    private fun profileJson(profile: GameProfile): String {
+        encodedProfile?.let { if (it.first === profile) return it.second }
+        return json.encodeToString(GameProfile.serializer(), profile).also { encodedProfile = profile to it }
+    }
+
     fun matchFileRule(profile: GameProfile, fileName: String): FileRule? {
         ensureLoaded()
-        val pJson = json.encodeToString(GameProfile.serializer(), profile)
+        val pJson = profileJson(profile)
         val out = RustCoreJni.nativeMatchFileRule(pJson, fileName)
         return json.decodeFromString(FileRule.serializer().nullable, out)
     }
 
     fun hasValidCodecKey(profile: GameProfile, codecId: String): Boolean {
         ensureLoaded()
-        val pJson = json.encodeToString(GameProfile.serializer(), profile)
+        val pJson = profileJson(profile)
         return RustCoreJni.nativeHasValidCodecKey(pJson, codecId)
     }
 
     fun decryptBytes(profile: GameProfile, codecId: String, input: ByteArray): ByteArray {
         ensureLoaded()
-        val pJson = json.encodeToString(GameProfile.serializer(), profile)
+        val pJson = profileJson(profile)
         return RustCoreJni.nativeDecryptBytes(pJson, codecId, input)
     }
 
@@ -94,7 +101,7 @@ class RustCoreEngine @Inject constructor() {
         originalRaw: ByteArray? = null
     ): ByteArray {
         ensureLoaded()
-        val pJson = json.encodeToString(GameProfile.serializer(), profile)
+        val pJson = profileJson(profile)
         return RustCoreJni.nativeEncryptBytes(pJson, codecId, plaintext, originalRaw)
     }
 
@@ -335,7 +342,7 @@ object JsonTreeReader {
 
     fun readObjectMap(root: JsonElement, path: String): Map<String, JsonElement> {
         val target = if (path == "$" || path.isBlank()) root else read(root, path)
-        return (target as? JsonObject)?.toMap() ?: emptyMap()
+        return target as? JsonObject ?: emptyMap()
     }
 
     fun asLong(element: JsonElement?): Long? {

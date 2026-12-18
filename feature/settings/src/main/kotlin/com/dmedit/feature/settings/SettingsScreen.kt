@@ -3,9 +3,7 @@ package com.dmedit.feature.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -54,9 +51,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import com.dmedit.core.shell.editorVersion
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -75,14 +71,13 @@ fun SettingsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lang by AppLocaleHolder.language.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    val version = remember(context) { context.editorVersion() }
     var customToyboxInput by remember(state.settings.customToyboxCommand) {
         mutableStateOf(state.settings.customToyboxCommand)
     }
     var showLogDialog by remember { mutableStateOf(false) }
 
-    val profilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(viewModel::importExternalProfile)
-    }
     val presetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::importSoulKnightPresetJson)
     }
@@ -91,62 +86,38 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Vibrant Rose-Purple-Blue Header Banner
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFFDB2777), Color(0xFF7C3AED), Color(0xFF0284C7))
-                    )
-                )
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-        ) {
-            Text(
-                bi("Cài đặt & Chẩn đoán hệ thống (npdmVNEditor)", "Settings & System Diagnostics (npdmVNEditor)", lang),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-        }
+        Text(bi("Cài đặt", "Settings", lang), style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(vertical = 6.dp))
 
         state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.statusMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
-        // 0. Language & Theme Selector (Violet-Pink Accent)
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            border = BorderStroke(1.dp, Color(0xFFD946EF).copy(alpha = 0.42f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(Brush.horizontalGradient(listOf(Color(0xFFEC4899), Color(0xFF8B5CF6), Color(0xFF06B6D4))))
-            )
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Default.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(bi("Ngôn ngữ / Language", "Language / Ngôn ngữ", lang), style = MaterialTheme.typography.titleSmall)
+                    Text(bi("Ngôn ngữ", "Language", lang), style = MaterialTheme.typography.titleSmall)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppLanguage.entries.forEach { option ->
                         FilterChip(
                             selected = lang == option,
                             onClick = { viewModel.setLanguage(option) },
-                            label = { Text("${option.nativeName} (${option.shortBadge})") }
+                            label = { Text(option.nativeName) }
                         )
                     }
                 }
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Default.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(bi("Giao diện (Sáng / Tối)", "Appearance (Light / Dark)", lang), style = MaterialTheme.typography.titleSmall)
+                    Text(bi("Giao diện", "Appearance", lang), style = MaterialTheme.typography.titleSmall)
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -174,108 +145,73 @@ fun SettingsScreen(
             }
         }
 
-        // 1. Environment & Root Diagnostics (Cyan-Emerald Accent)
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            border = BorderStroke(1.dp, Color(0xFF06B6D4).copy(alpha = 0.42f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF06B6D4), Color(0xFF10B981))))
-            )
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        bi("Môi trường & Quyền Root", "Environment & Root Access", lang),
+                        bi("Thiết bị và quyền Root", "Device and root access", lang),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = viewModel::refreshDiagnostics) {
+                    IconButton(onClick = { viewModel.refreshDiagnostics() }) {
                         Icon(Icons.Default.Refresh, contentDescription = bi("Kiểm tra lại", "Refresh", lang))
                     }
                 }
                 val info = state.rootInfo
-                Text(
-                    bi("Phiên bản ứng dụng: npdmVNEditor v1.3.2 (Soul Knight 8.8.1)", "App Version: npdmVNEditor v1.3.2 (Soul Knight 8.8.1)", lang),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    bi("Tác giả: Được tạo bởi Nguyễn Phan Đức Mạnh", "Author: Created by Nguyễn Phan Đức Mạnh", lang),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    bi("Lõi xử lý (Native): ${state.rustCoreBanner}", "Native Core: ${state.rustCoreBanner}", lang),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    bi(
-                        "Thiết bị / Giả lập: ${info.emulatorType.displayName} (Android ${info.androidRelease} / API ${info.androidApi})",
-                        "Device / Emulator: ${info.emulatorType.displayName} (Android ${info.androidRelease} / API ${info.androidApi})",
-                        lang
-                    ),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    bi(
-                        "Trạng thái Root: ${if (info.hasRoot) "ĐÃ CẤP (${info.suVariant})" else "CHƯA CÓ"}",
-                        "Root Status: ${if (info.hasRoot) "GRANTED (${info.suVariant})" else "UNAVAILABLE"}",
-                        lang
-                    ),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    bi("Kiến trúc nhân (uname -m): ${info.kernelArch}", "Kernel Arch (uname -m): ${info.kernelArch}", lang),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text("Toybox/Busybox: ${info.toyboxSource}", style = MaterialTheme.typography.bodySmall)
-                Text(
-                    bi(
-                        "User ID: ${info.activeUserId} • Thư mục chia sẻ: ${info.sharedFolderPath}",
-                        "User ID: ${info.activeUserId} • Shared Folder: ${info.sharedFolderPath}",
-                        lang
-                    ),
-                    style = MaterialTheme.typography.bodySmall
-                )
+                DiagnosticRow("Root", if (info.hasRoot) bi("Đã cấp", "Granted", lang) + " · ${info.suVariant}"
+                    else bi("Chưa cấp", "Not granted", lang))
+                DiagnosticRow(bi("Thiết bị", "Device", lang), "${info.emulatorType.displayName} · Android ${info.androidRelease} (API ${info.androidApi})")
+                DiagnosticRow(bi("Ứng dụng", "App", lang), "npdmVNEditor v$version")
+                DiagnosticRow(bi("Trò chơi", "Game", lang), "Soul Knight 8.8.1")
+                DiagnosticRow(bi("Tác giả", "Author", lang), "Nguyễn Phan Đức Mạnh")
+                var details by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                TextButton(onClick = { details = !details }) {
+                    Text(if (details) bi("Thu gọn", "Show less", lang)
+                        else bi("Thông tin kỹ thuật", "Technical details", lang))
+                }
+                if (details) {
+                    HorizontalDivider()
+                    DiagnosticRow(bi("Gói Soul Knight", "Soul Knight package", lang),
+                        state.activePackage ?: bi("Chưa phát hiện", "Not detected", lang))
+                    DiagnosticRow(bi("Lõi xử lý", "Native core", lang), state.rustCoreBanner.toString())
+                    DiagnosticRow(bi("Kiến trúc", "Architecture", lang), info.kernelArch.toString())
+                    DiagnosticRow("Toybox", info.toyboxSource.toString())
+                    DiagnosticRow("User ID", info.activeUserId.toString())
+                    DiagnosticRow(bi("Thư mục chung", "Shared folder", lang), info.sharedFolderPath ?: "—")
+                    Text(info.diagnosticMessage, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
 
-        // 2. Editor & Safety Preferences (Blue-Indigo Accent)
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            border = BorderStroke(1.dp, Color(0xFF6366F1).copy(alpha = 0.42f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF3B82F6), Color(0xFF6366F1))))
-            )
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(bi("An toàn & Trình chỉnh sửa", "Safety & Editor Preferences", lang), style = MaterialTheme.typography.titleSmall)
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(bi("An toàn khi chỉnh sửa", "Safety & Editor Preferences", lang), style = MaterialTheme.typography.titleSmall)
                 SettingSwitchRow(
-                    bi("Lọc chỉ hiển thị tệp save game", "Filter game save files only", lang),
+                    bi("Chỉ hiển thị tệp game", "Filter game save files only", lang),
                     state.settings.filterGameFiles,
                     viewModel::toggleFilterFiles
                 )
                 SettingSwitchRow(
-                    bi("Tự dừng game (force-stop) trước khi ghi tệp", "Auto force-stop game before writing", lang),
+                    bi("Dừng game trước khi ghi tệp", "Auto force-stop game before writing", lang),
                     state.settings.forceStopGameBeforeWrite,
                     viewModel::toggleForceStop
                 )
                 SettingSwitchRow(
-                    bi("Tự động tạo bản rollback trước mỗi lần lưu", "Auto create rollback snapshot before save", lang),
+                    bi("Tạo bản hoàn tác trước khi lưu", "Auto create rollback snapshot before save", lang),
                     state.settings.autoBackupBeforeSave,
                     viewModel::toggleAutoBackup
                 )
                 SettingSwitchRow(
-                    bi("Hiển thị bảng Diff thay đổi trước khi lưu", "Show Diff summary before saving", lang),
+                    bi("Xem thay đổi trước khi lưu", "Show Diff summary before saving", lang),
                     state.settings.showDiffBeforeSave,
                     viewModel::toggleShowDiff
                 )
@@ -284,7 +220,7 @@ fun SettingsScreen(
 
         // 3. Toybox Override
         Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(bi("Cấu hình Toybox / Busybox", "Toybox / Busybox Override", lang), style = MaterialTheme.typography.titleSmall)
                 SettingSwitchRow(
                     label = bi("Dùng lệnh Toybox/Busybox tùy chỉnh", "Use custom Toybox/Busybox binary", lang),
@@ -308,67 +244,20 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Game Profile Manager
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        bi("Game Profiles đã nạp (${state.profiles.size})", "Loaded Game Profiles (${state.profiles.size})", lang),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.align(Alignment.CenterVertically)
-                    )
-                    OutlinedButton(onClick = { profilePicker.launch(arrayOf("application/json", "application/zip", "*/*")) }) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Text(bi(" Nhập Profile", " Import Profile", lang))
-                    }
-                }
-                state.profiles.forEach { bundle ->
-                    HorizontalDivider()
-                    val origin = if (bundle.isExternal) bi("Nhập ngoài", "External", lang) else bi("Tích hợp sẵn", "Built-in", lang)
-                    Text(
-                        text = "${bundle.profile.displayName} (${bundle.profile.id}) — $origin",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        }
-
         // 4.5 Dynamic Soul Knight Preset Updater (Amber-Orange Accent)
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.42f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(Brush.horizontalGradient(listOf(Color(0xFFF59E0B), Color(0xFFEA580C))))
-            )
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     bi("Cập nhật Preset Soul Knight (không cần build lại APK)", "Soul Knight Preset Updater (no APK rebuild needed)", lang),
                     style = MaterialTheme.typography.titleSmall
                 )
                 val pInfo = state.presetOverrideInfo
                 Text(
-                    text = if (pInfo.hasOverride) {
-                        bi(
-                            "Đang dùng Preset mở rộng: ${pInfo.presetGroupsCount} nhóm / ${pInfo.totalEntriesCount} mục (gộp tự động lên trên bộ 8.8.1 gốc).",
-                            "Using extended Preset override: ${pInfo.presetGroupsCount} groups / ${pInfo.totalEntriesCount} items (merged on top of built-in 8.8.1 pack).",
-                            lang
-                        )
-                    } else {
-                        bi(
-                            "Đang dùng bộ Preset 8.8.1 tích hợp sẵn (32 nhóm tài nguyên & màn chơi). Khi Soul Knight ra bản mới 8.8.2/8.9+, bạn có thể quét từ save mới hoặc nhập tệp JSON tại đây.",
-                            "Using built-in 8.8.1 Preset pack (32 resource & mode groups). When Soul Knight updates to 8.8.2/8.9+, scan a live save or import a JSON file here.",
-                            lang
-                        )
-                    },
+                    text = presetSummary(pInfo, lang),
                     style = MaterialTheme.typography.bodySmall
                 )
                 FlowRow(
@@ -402,7 +291,7 @@ fun SettingsScreen(
         // 5. Crash Logs
         Card(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -431,7 +320,7 @@ fun SettingsScreen(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                     Text(
@@ -556,6 +445,15 @@ fun SettingsScreen(
                 TextButton(onClick = { showLogDialog = false }) { Text(bi("Đóng", "Close", lang)) }
             }
         )
+    }
+}
+
+@Composable
+private fun DiagnosticRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(label, Modifier.weight(.36f), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.weight(.64f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
     }
 }
 

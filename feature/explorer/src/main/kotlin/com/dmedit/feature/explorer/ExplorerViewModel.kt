@@ -5,10 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.dmedit.core.model.AppSettings
 import com.dmedit.core.model.RootEnvironmentInfo
 import com.dmedit.core.model.SaveFileEntry
-import com.dmedit.core.shell.AdaptiveRootProber
 import com.dmedit.core.shell.AndroidRootBackend
 import com.dmedit.core.shell.LoadedProfileBundle
-import com.dmedit.core.shell.ProfileRepository
+import com.dmedit.core.shell.SoulKnightSessionStore
 import com.dmedit.core.shell.SettingsRepository
 import com.dmedit.core.shell.bi
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -23,7 +23,8 @@ import javax.inject.Inject
 data class ExplorerUiState(
     val isLoading: Boolean = true,
     val rootInfo: RootEnvironmentInfo = RootEnvironmentInfo(),
-    val profiles: List<LoadedProfileBundle> = emptyList(),
+    val uid: String = "",
+    val onlyUid: Boolean = false,
     val activeBundle: LoadedProfileBundle? = null,
     val activePackage: String = "",
     val installedPackages: List<String> = emptyList(),
@@ -34,20 +35,18 @@ data class ExplorerUiState(
     val errorMessage: String? = null,
     val statusMessage: String? = null
 ) {
-    val visibleEntries: List<SaveFileEntry>
-        get() = entries.filter { entry ->
-            val matchesFilter = !filterGameFiles || entry.stat.isDirectory || entry.isGameRelevant
-            val matchesSearch = searchQuery.isBlank() ||
-                entry.name.contains(searchQuery, ignoreCase = true)
-            matchesFilter && matchesSearch
-        }
+    val visibleEntries: List<SaveFileEntry> = entries.filter { entry ->
+        (!filterGameFiles || entry.stat.isDirectory || entry.isGameRelevant) &&
+            (!onlyUid || uid.isBlank() || entry.stat.isDirectory || entry.name.equals("game.data", true) ||
+                uid.equals(extractUidFromShardName(entry.name), true)) &&
+            (searchQuery.isBlank() || entry.name.contains(searchQuery, ignoreCase = true))
+    }
 }
 
 @HiltViewModel
 class ExplorerViewModel @Inject constructor(
-    private val rootProber: AdaptiveRootProber,
     private val rootBackend: AndroidRootBackend,
-    private val profileRepository: ProfileRepository,
+    private val session: SoulKnightSessionStore,
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
@@ -56,64 +55,58 @@ class ExplorerViewModel @Inject constructor(
 
     init {
         refreshAll()
+        viewModelScope.launch {
+            session.active.collect { scan ->
+                _uiState.update { state ->
+                    state.copy(uid = if (scan.packageName == state.activePackage) scan.selectedUid else "")
+                }
+            }
+        }
+        viewModelScope.launch {
+            session.environment.collect { env ->
+                val state = _uiState.value
+                if (env != null && !state.isLoading && state.activeBundle != null &&
+                    (state.activePackage != env.pkg || state.rootInfo != env.root || state.installedPackages != env.installed)) {
+                    refreshAll()
+                }
+            }
+        }
+        viewModelScope.launch {
+            session.filesRevision.drop(1).collect {
+                val state = _uiState.value
+                val env = session.environment.value
+                if (env != null && env.root.hasRoot && !state.isLoading && state.currentDirPath == env.filesDir) {
+                    session.files(env.filesDir, env.bundle.profile).onSuccess { list ->
+                        _uiState.update { if (it.currentDirPath == env.filesDir) it.copy(entries = list) else it }
+                    }
+                }
+            }
+        }
     }
 
     fun refreshAll(forceReprobe: Boolean = false) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             val settings: AppSettings = settingsRepository.settings.first()
-            val profiles = profileRepository.loadAllProfiles()
-            val rootInfo = rootProber.probe(
-                useCustomToybox = settings.useCustomToybox,
-                customToyboxCommand = settings.customToyboxCommand,
-                forceReprobe = forceReprobe
-            )
-
-            val installed = if (rootInfo.hasRoot) rootBackend.listInstalledPackages() else emptyList()
-            val activeBundle = profiles.firstOrNull { it.profile.id == settings.activeProfileId }
-                ?: profiles.firstOrNull()
-
-            val resolvedPkg = resolvePackageForProfile(activeBundle, settings.activePackageOverride, installed)
-            val startDir = if (activeBundle != null && resolvedPkg.isNotBlank() && rootInfo.hasRoot) {
-                rootBackend.resolveGameFilesDir(rootInfo.activeUserId, resolvedPkg, activeBundle.profile)
-            } else {
-                rootInfo.sharedFolderPath ?: "/sdcard/Download"
-            }
-
+            val env = session.environment(forceReprobe = forceReprobe)
+            val dir = if (env.root.hasRoot) env.filesDir else env.root.sharedFolderPath ?: "/sdcard/Download"
             _uiState.update {
-                it.copy(
-                    rootInfo = rootInfo,
-                    profiles = profiles,
-                    activeBundle = activeBundle,
-                    activePackage = resolvedPkg,
-                    installedPackages = installed,
-                    filterGameFiles = settings.filterGameFiles,
-                    currentDirPath = startDir
-                )
+                it.copy(rootInfo = env.root, activeBundle = env.bundle, activePackage = env.pkg,
+                    installedPackages = env.installed, filterGameFiles = settings.filterGameFiles,
+                    uid = session.active.value.takeIf { scan -> scan.packageName == env.pkg }?.selectedUid.orEmpty(),
+                    currentDirPath = dir, entries = emptyList())
             }
-
-            if (activeBundle != null) {
-                loadDirectory(startDir, activeBundle)
-            } else {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Không tìm thấy Game Profile nào.") }
-            }
+            loadDirectory(dir, env.bundle, refresh = forceReprobe)
         }
     }
 
-    fun selectProfile(bundle: LoadedProfileBundle, packageOverride: String? = null) {
+    fun toggleUid() = _uiState.update { it.copy(onlyUid = !it.onlyUid) }
+
+    fun selectPackage(pkg: String) {
+        if (pkg !in _uiState.value.installedPackages) return
         viewModelScope.launch {
-            val state = _uiState.value
-            val pkg = resolvePackageForProfile(bundle, packageOverride, state.installedPackages)
-            settingsRepository.setActiveProfile(bundle.profile.id, packageOverride)
-            val dir = if (state.rootInfo.hasRoot && pkg.isNotBlank()) {
-                rootBackend.resolveGameFilesDir(state.rootInfo.activeUserId, pkg, bundle.profile)
-            } else {
-                state.rootInfo.sharedFolderPath ?: "/sdcard/Download"
-            }
-            _uiState.update {
-                it.copy(activeBundle = bundle, activePackage = pkg, currentDirPath = dir, errorMessage = null)
-            }
-            loadDirectory(dir, bundle)
+            settingsRepository.setActiveProfile("chillyroom.soul_knight", pkg)
+            refreshAll()
         }
     }
 
@@ -121,7 +114,7 @@ class ExplorerViewModel @Inject constructor(
         val bundle = _uiState.value.activeBundle ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(currentDirPath = path, errorMessage = null) }
-            loadDirectory(path, bundle)
+            loadDirectory(path, bundle, refresh = true)
         }
     }
 
@@ -165,7 +158,8 @@ class ExplorerViewModel @Inject constructor(
         viewModelScope.launch {
             rootBackend.deleteFile(entry.fullPath)
                 .onSuccess {
-                    _uiState.update { it.copy(statusMessage = "Đã xóa ${entry.name}") }
+                    _uiState.update { it.copy(statusMessage = bi("Đã xóa ${entry.name}", "Deleted ${entry.name}")) }
+                    session.invalidateSnapshot()
                     openDirectory(_uiState.value.currentDirPath)
                 }
                 .onFailure { e ->
@@ -193,6 +187,7 @@ class ExplorerViewModel @Inject constructor(
             rootBackend.renameFile(entry.fullPath, newPath)
                 .onSuccess {
                     _uiState.update { it.copy(statusMessage = bi("Đã đổi tên thành $trimmed", "Renamed to $trimmed")) }
+                    session.invalidateSnapshot()
                     openDirectory(_uiState.value.currentDirPath)
                 }
                 .onFailure { e ->
@@ -205,9 +200,9 @@ class ExplorerViewModel @Inject constructor(
         _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
     }
 
-    private suspend fun loadDirectory(dirPath: String, bundle: LoadedProfileBundle) {
+    private suspend fun loadDirectory(dirPath: String, bundle: LoadedProfileBundle, refresh: Boolean = false) {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-        if (!_uiState.value.rootInfo.hasRoot && dirPath.startsWith("/data/")) {
+        if (!_uiState.value.rootInfo.hasRoot) {
             _uiState.update {
                 it.copy(
                     isLoading = false,
@@ -218,12 +213,13 @@ class ExplorerViewModel @Inject constructor(
             return
         }
 
-        rootBackend.listDirectory(dirPath, bundle.profile)
+        session.files(dirPath, bundle.profile, refresh)
             .onSuccess { list ->
-                _uiState.update { it.copy(isLoading = false, entries = list) }
+                _uiState.update { if (it.currentDirPath != dirPath) it else it.copy(isLoading = false, entries = list) }
             }
             .onFailure { e ->
                 _uiState.update {
+                    if (it.currentDirPath != dirPath) return@update it
                     it.copy(
                         isLoading = false,
                         entries = emptyList(),
@@ -231,16 +227,5 @@ class ExplorerViewModel @Inject constructor(
                     )
                 }
             }
-    }
-
-    private fun resolvePackageForProfile(
-        bundle: LoadedProfileBundle?,
-        overridePkg: String?,
-        installed: List<String>
-    ): String {
-        if (!overridePkg.isNullOrBlank()) return overridePkg
-        val profile = bundle?.profile ?: return ""
-        val installedMatch = profile.packages.firstOrNull { it in installed }
-        return installedMatch ?: profile.packages.firstOrNull().orEmpty()
     }
 }

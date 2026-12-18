@@ -1,21 +1,26 @@
 {
   "schemaVersion": 2,
   "id": "sk_game_data",
+  "titleEn": "Soul Knight — Main progress (game.data)",
   "title": "Soul Knight — Tiến trình chính (game.data)",
+  "descriptionEn": "Edit 42 heroes, skins, skills, 58 pets, lobby items and currencies. Selected changes sync to playerprefs.xml.",
   "description": "Chỉnh sửa trực quan 42 nhân vật, toàn bộ skin, kỹ năng, 58 thú cưng, phòng khách và tiền tệ — tự động đồng bộ 2 chiều với playerprefs.xml.",
   "catalogRef": "catalogs/items_vi_en.json",
   "presetRef": "presets/full_resources_80810.json",
   "sections": [
     {
       "id": "skins",
+      "titleEn": "Skins",
       "title": "Skin tướng",
       "icon": "style",
       "fields": [
         {
           "type": "nested_pair_list",
           "id": "skin_lock",
+          "labelEn": "Unlock hero skins",
           "label": "Mở khóa Skin nhân vật",
           "jsonPath": "$.skinLock",
+          "descriptionEn": "A value of 1 means unlocked. Choose one skin, one hero or all heroes to sync with playerprefs.xml.",
           "description": "Value = 1 là đã mở khóa. Hỗ trợ mở từng skin, mở theo từng tướng hoặc mở khóa toàn bộ 1 chạm (tự đồng bộ sang playerprefs.xml).",
           "keyField": "Key",
           "valueField": "Value",
@@ -28,12 +33,14 @@
     },
     {
       "id": "heroes",
+      "titleEn": "Heroes & levels",
       "title": "Nhân vật & Cấp độ",
       "icon": "person",
       "fields": [
         {
           "type": "inventory_grid",
           "id": "hero_unlock",
+          "labelEn": "Unlock heroes (heroUnlock)",
           "label": "Mở khóa nhân vật (heroUnlock)",
           "jsonPath": "$.heroUnlock",
           "valueType": "bool_unlock"
@@ -41,6 +48,7 @@
         {
           "type": "inventory_grid",
           "id": "hero_level",
+          "labelEn": "Hero level (up to 7)",
           "label": "Cấp độ nhân vật (heroLevel — 7 là tối đa chuẩn game)",
           "jsonPath": "$.heroLevel",
           "valueType": "int_count",
@@ -52,30 +60,36 @@
     },
     {
       "id": "skills",
+      "titleEn": "Hero skills",
       "title": "Kỹ năng tướng",
       "icon": "bolt",
       "fields": [
         {
           "type": "nested_pair_list",
           "id": "hero_skill_unlock",
+          "labelEn": "Unlock skills (heroSkillUnlock)",
           "label": "Mở khóa Kỹ năng (heroSkillUnlock)",
           "jsonPath": "$.heroSkillUnlock",
+          "descriptionEn": "True unlocks the selected skill for that hero and syncs it to playerprefs.xml.",
           "description": "Value = true là đã mở khóa kỹ năng 1/2/3 của từng tướng (tự đồng bộ sang playerprefs.xml).",
           "keyField": "Key",
           "valueField": "Value",
           "isIntUnlock": false,
+          "itemPrefixEn": "Skill #",
           "itemPrefix": "Kỹ năng #"
         }
       ]
     },
     {
       "id": "pets",
+      "titleEn": "Pets",
       "title": "Thú cưng",
       "icon": "pets",
       "fields": [
         {
           "type": "inventory_grid",
           "id": "pet_unlock",
+          "labelEn": "Unlock pets (58)",
           "label": "Mở khóa Thú cưng (petUnlock — 58 thú cưng)",
           "jsonPath": "$.petUnlock",
           "valueType": "bool_unlock"
@@ -84,62 +98,59 @@
     },
     {
       "id": "currencies",
+      "titleEn": "Currency",
       "title": "Tiền tệ",
       "icon": "savings",
       "fields": [
         {
           "type": "number_stepper",
           "id": "gems",
+          "labelEn": "Gems (gems)",
           "label": "Đá quý (gems)",
           "jsonPath": "$.gems",
-          "description": "Tự động đồng bộ sang <UID>_gems và <UID>_last_gems trong playerprefs.xml.",
+          "descriptionEn": "Syncs to <UID>_gems in playerprefs.xml. Set lastGems to match gems when editing manually.",
+          "description": "Đồng bộ sang <UID>_gems trong playerprefs.xml. Đặt lastGems bằng gems khi sửa tay.",
           "min": 0,
           "max": 2000000000,
-          "safeMax": 9999999,
+          "safeMax": 2000000,
           "step": 10000,
           "quickAddPresets": [10000, 100000, 1000000, 5000000]
         },
         {
           "type": "number_stepper",
           "id": "last_gems",
+          "labelEn": "Last saved gems (lastGems)",
           "label": "Đá quý lưu gần nhất (lastGems)",
           "jsonPath": "$.lastGems",
+          "descriptionEn": "Use the same value as gems above.",
           "description": "Nên đặt bằng giá trị gems ở trên.",
           "min": 0,
           "max": 2000000000,
-          "safeMax": 9999999,
+          "safeMax": 2000000,
           "step": 10000,
           "quickAddPresets": [10000, 100000, 1000000, 5000000]
-        },
-        {
-          "type": "number_stepper",
-          "id": "fish_chip",
-          "label": "Cá khô (fishChip)",
-          "jsonPath": "$.fishChip",
-          "description": "Tự động đồng bộ sang <UID>_furniture_fish_chips trong playerprefs.xml.",
-          "min": 0,
-          "max": 999999,
-          "safeMax": 9999,
-          "step": 10,
-          "quickAddPresets": [10, 100, 500, 1000]
         }
       ]
     },
     {
       "id": "room",
+      "titleEn": "Lobby & perks",
       "title": "Phòng khách & Tiện ích",
       "icon": "home",
       "fields": [
         {
           "type": "boolean_switch",
           "id": "reborn_card",
+          "labelEn": "Free revive card (rebornCard)",
           "label": "Thẻ Hồi Sinh Miễn Phí (rebornCard)",
           "jsonPath": "$.rebornCard",
+          "descriptionEn": "Syncs to <UID>_reborn_card in playerprefs.xml.",
           "description": "Tự động đồng bộ sang <UID>_reborn_card trong playerprefs.xml."
         },
         {
           "type": "inventory_grid",
           "id": "room_object_level",
+          "labelEn": "Lobby upgrades (Chest, Safe, Book, Planet and Cat Food, up to level 5)",
           "label": "Nâng cấp đồ phòng khách (Chest, Safe, Book, Planet, CatFood — Max 5)",
           "jsonPath": "$.roomObjectLevel",
           "valueType": "int_count",
@@ -147,6 +158,7 @@
           "max": 5,
           "batchSetPresets": [5],
           "presetKey": "room_objects_max",
+          "presetButtonLabelEn": "Upgrade all to level 5",
           "presetButtonLabel": "Nâng Max cấp 5 toàn bộ"
         }
       ]

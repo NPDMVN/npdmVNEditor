@@ -143,7 +143,6 @@ class SoulKnightAdvancedTools @Inject constructor(
             val lastGems = (g["lastGems"] as? JsonPrimitive)?.longOrNull ?: gems
             val varGems = (g["varGems"] as? JsonPrimitive)?.longOrNull ?: 0L
             val cumGems = (g["cumulativeGems"] as? JsonPrimitive)?.longOrNull ?: 0L
-            val fishChips = (g["fishChip"] as? JsonPrimitive)?.longOrNull ?: 0L
 
             val prefsGems = prefsMap["${prefix}gems"]?.toLongOrNull()
             val prefsLast = prefsMap["${prefix}last_gems"]?.toLongOrNull()
@@ -179,19 +178,6 @@ class SoulKnightAdvancedTools @Inject constructor(
                         lang
                     ),
                     severity = HealthSeverity.OK
-                )
-            }
-
-            if (fishChips > 100L) {
-                items += SaveHealthItem(
-                    title = bi("Cá khô (Fish Chips) = $fishChips", "Fish Chips = $fishChips", lang),
-                    detail = bi(
-                        "Cá khô cao bất thường so với tài khoản chưa nạp có thể bị máy chủ đối chiếu biên lai IAP khi tải Cloud.",
-                        "Unusually high Fish Chips without real-money receipts may trigger IAP checks on Cloud upload.",
-                        lang
-                    ),
-                    severity = HealthSeverity.WARNING,
-                    autoFixable = false
                 )
             }
 
@@ -231,6 +217,16 @@ class SoulKnightAdvancedTools @Inject constructor(
                 val itObj = json.parseToJsonElement(text) as? JsonObject ?: return@runCatching
 
                 val mats = itObj["materials"] as? JsonObject
+                val fishChips = itObj.inventoryFishChips()
+                if (fishChips != null && fishChips > 100L) {
+                    items += SaveHealthItem(
+                        title = bi("Cá khô trong kho · $fishChips", "Fish Chips in inventory · $fishChips", lang),
+                        detail = bi("Cá khô là tiền nạp. Nên giữ nguyên nếu dùng Cloud.",
+                            "Fish Chips are a paid currency. Leave them unchanged if you use Cloud Save.", lang),
+                        severity = HealthSeverity.WARNING,
+                        autoFixable = false
+                    )
+                }
                 val badMats = mats?.keys?.filter { isForbiddenServerMaterial(it) }.orEmpty()
                 if (badMats.isNotEmpty()) {
                     items += SaveHealthItem(
@@ -485,18 +481,19 @@ class SoulKnightAdvancedTools @Inject constructor(
             val profile = bundle.profile
             val t = scan.targets
 
-            rootBackend.forceStopPackage(scan.packageName)
-            val rollbacks = mutableListOf<RollbackEntry>()
+            val draft = quickEngine.coordinator.draft(scan)
+
             val summary = mutableListOf<String>()
-            var fixedFiles = 0
 
             // 1. Repair game.data + re-sync playerprefs.xml
             if (t.gameFile != null) {
-                val raw = rootBackend.readBytes(t.gameFile).getOrThrow()
+                val raw = draft.read(t.gameFile)
                 var doc = rustCore.decryptBytes(profile, "sk_xor", raw).toString(Charsets.UTF_8)
                 val g = json.parseToJsonElement(doc) as? JsonObject
                 if (g != null) {
-                    val gems = (g["gems"] as? JsonPrimitive)?.longOrNull ?: 0L
+                    val gems = requireNotNull((g["gems"] as? JsonPrimitive)?.longOrNull) {
+                        bi("Không đọc được Đá quý. Đã hủy sửa tự động.", "Cannot read gems. Repair cancelled.")
+                    }
                     val cum = (g["cumulativeGems"] as? JsonPrimitive)?.longOrNull ?: 0L
                     doc = rustCore.patchJsonPath(doc, "$.lastGems", JsonPrimitive(gems))
                     doc = rustCore.patchJsonPath(doc, "$.varGems", JsonPrimitive(0))
@@ -505,27 +502,25 @@ class SoulKnightAdvancedTools @Inject constructor(
                     val levels = g["heroLevel"] as? JsonObject
                     if (levels != null && levels.values.any { ((it as? JsonPrimitive)?.intOrNull ?: 0) > 7 }) {
                         val clamped = JsonObject(levels.mapValues { (_, el) ->
-                            val cur = (el as? JsonPrimitive)?.intOrNull ?: 0
-                            JsonPrimitive(cur.coerceIn(0, 7))
+                            if (((el as? JsonPrimitive)?.intOrNull ?: 0) > 7) JsonPrimitive(7) else el
                         })
                         doc = rustCore.patchJsonPath(doc, "$.heroLevel", clamped)
                     }
 
                     val minified = validateAndMinify(doc, "game.data")
                     val encoded = encryptAndVerify(profile, "sk_xor", minified, raw, "game.data")
-                    val snap = rootBackend.writeBytesTransactional(t.gameFile, encoded, null, createRollback = true).getOrThrow()
-                    if (snap != null) rollbacks += RollbackEntry(t.gameFile, snap.absolutePath)
-                    fixedFiles++
+                    draft.putJson(t.gameFile, encoded, g.toString(), minified)
 
                     val sync = formatSyncer.syncGameDataToPlayerPrefs(
                         gameJsonText = minified,
                         profile = profile,
                         packageName = scan.packageName,
                         currentFilePath = t.gameFile,
-                        forcedAccountUid = scan.selectedUid
+                        forcedAccountUid = scan.selectedUid,
+                        scope = GamePrefsScope.Repair(g),
+                        readPrefs = draft::read,
+                        writePrefs = { path, bytes -> draft.put(path, bytes) }
                     ).getOrThrow()
-                    sync.rollbackPath?.let { rollbacks += RollbackEntry(sync.prefsPath, it) }
-                    if (sync.updatedKeysCount > 0) fixedFiles++
                     summary += "✓ Cân bằng game.data ↔ playerprefs.xml (${sync.updatedKeysCount} khóa)"
                 }
             }
@@ -534,7 +529,7 @@ class SoulKnightAdvancedTools @Inject constructor(
             if (t.itemFile != null) {
                 val fileName = File(t.itemFile).name
                 val codec = if (isModernPath(t.itemFile)) "sk_aes_v2" else "sk_des_default"
-                val raw = rootBackend.readBytes(t.itemFile).getOrThrow()
+                val raw = draft.read(t.itemFile)
                 var doc = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
                 val itObj = json.parseToJsonElement(doc) as? JsonObject
                 var changed = false
@@ -579,9 +574,7 @@ class SoulKnightAdvancedTools @Inject constructor(
                 if (changed) {
                     val minified = validateAndMinify(doc, fileName)
                     val encoded = encryptAndVerify(profile, codec, minified, raw, fileName)
-                    val snap = rootBackend.writeBytesTransactional(t.itemFile, encoded, null, createRollback = true).getOrThrow()
-                    if (snap != null) rollbacks += RollbackEntry(t.itemFile, snap.absolutePath)
-                    fixedFiles++
+                    draft.put(t.itemFile, encoded)
                     summary += "✓ Đã làm sạch kho đồ (BP/sự kiện/chưa phát hành), chuẩn hóa Thần thoại (0..27) & độ bền Trang sức = 100"
                 }
             }
@@ -590,7 +583,7 @@ class SoulKnightAdvancedTools @Inject constructor(
             if (t.statisticFile != null) {
                 val fileName = File(t.statisticFile).name
                 val codec = if (isModernPath(t.statisticFile)) "sk_aes_v2" else "sk_des_statistic"
-                val raw = rootBackend.readBytes(t.statisticFile).getOrThrow()
+                val raw = draft.read(t.statisticFile)
                 var doc = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
                 val statRoot = json.parseToJsonElement(doc) as? JsonObject
                 val statData = statRoot?.get("StatisticsData") as? JsonObject
@@ -621,9 +614,7 @@ class SoulKnightAdvancedTools @Inject constructor(
                 if (changed) {
                     val minified = validateAndMinify(doc, fileName)
                     val encoded = encryptAndVerify(profile, codec, minified, raw, fileName)
-                    val snap = rootBackend.writeBytesTransactional(t.statisticFile, encoded, null, createRollback = true).getOrThrow()
-                    if (snap != null) rollbacks += RollbackEntry(t.statisticFile, snap.absolutePath)
-                    fixedFiles++
+                    draft.put(t.statisticFile, encoded)
                     summary += "✓ Chuẩn hóa chỉ số tầng & \$type trong $fileName"
                 }
             }
@@ -632,7 +623,7 @@ class SoulKnightAdvancedTools @Inject constructor(
             if (t.seasonFile != null) {
                 val fileName = File(t.seasonFile).name
                 val codec = if (isModernPath(t.seasonFile)) "sk_aes_v2" else "sk_des_default"
-                val raw = rootBackend.readBytes(t.seasonFile).getOrThrow()
+                val raw = draft.read(t.seasonFile)
                 var doc = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
                 val sObj = json.parseToJsonElement(doc) as? JsonObject
                 if (sObj != null) {
@@ -642,9 +633,7 @@ class SoulKnightAdvancedTools @Inject constructor(
                         doc = rustCore.patchJsonPath(doc, "$.cumulativeCoinCount", JsonPrimitive(coin))
                         val minified = validateAndMinify(doc, fileName)
                         val encoded = encryptAndVerify(profile, codec, minified, raw, fileName)
-                        val snap = rootBackend.writeBytesTransactional(t.seasonFile, encoded, null, createRollback = true).getOrThrow()
-                        if (snap != null) rollbacks += RollbackEntry(t.seasonFile, snap.absolutePath)
-                        fixedFiles++
+                        draft.put(t.seasonFile, encoded)
                         summary += "✓ Cân bằng cumulativeCoinCount ≥ coin trong $fileName"
                     }
                 }
@@ -654,7 +643,7 @@ class SoulKnightAdvancedTools @Inject constructor(
             if (t.escapeSeasonFile != null) {
                 val fileName = File(t.escapeSeasonFile).name
                 val codec = if (isModernPath(t.escapeSeasonFile)) "sk_aes_v2" else "sk_des_default"
-                val raw = rootBackend.readBytes(t.escapeSeasonFile).getOrThrow()
+                val raw = draft.read(t.escapeSeasonFile)
                 var doc = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
                 val eObj = json.parseToJsonElement(doc) as? JsonObject
                 if (eObj != null) {
@@ -676,22 +665,14 @@ class SoulKnightAdvancedTools @Inject constructor(
                     if (changed) {
                         val minified = validateAndMinify(doc, fileName)
                         val encoded = encryptAndVerify(profile, codec, minified, raw, fileName)
-                        val snap = rootBackend.writeBytesTransactional(t.escapeSeasonFile, encoded, null, createRollback = true).getOrThrow()
-                        if (snap != null) rollbacks += RollbackEntry(t.escapeSeasonFile, snap.absolutePath)
-                        fixedFiles++
+                        draft.put(t.escapeSeasonFile, encoded)
                         summary += "✓ Chuẩn hóa deathBox & totalIronMoneyEarned trong $fileName"
                     }
                 }
             }
 
-            val session = if (rollbacks.isNotEmpty()) {
-                quickEngine.saveRollbackSession(
-                    packageName = scan.packageName,
-                    uid = scan.selectedUid,
-                    summary = "Sửa lỗi sức khỏe Save ($fixedFiles tệp)",
-                    entries = rollbacks
-                )
-            } else null
+            val fixedFiles = draft.files.size
+            val session = quickEngine.coordinator.commit(draft, "Sửa lỗi sức khỏe Save ($fixedFiles tệp)")
 
             SaveHealthRepairResult(
                 fixedFilesCount = fixedFiles,
@@ -711,17 +692,17 @@ class SoulKnightAdvancedTools @Inject constructor(
     ): Result<UidCloneResult> = withContext(Dispatchers.IO) {
         runCatching {
             check(scan.hasRoot) { "Cần quyền Root để chuyển UID" }
+            check(targetUid == scan.selectedUid) { staleSaveMessage() }
             require(sourceUid.isNotBlank() && targetUid.isNotBlank()) { "Cần chọn cả UID nguồn và UID đích" }
             require(!sourceUid.equals(targetUid, ignoreCase = true)) { "UID nguồn và UID đích phải khác nhau" }
 
             val bundle = loadSoulKnightBundle() ?: error("Không tải được profile Soul Knight")
             val profile = bundle.profile
-            rootBackend.forceStopPackage(scan.packageName)
+            val draft = quickEngine.coordinator.draft(scan)
 
             val entries = rootBackend.listDirectory(scan.filesDir, profile).getOrThrow()
-            val rollbacks = mutableListOf<RollbackEntry>()
+
             val logs = mutableListOf<String>()
-            var copied = 0
 
             for (entry in entries) {
                 if (entry.stat.isDirectory) continue
@@ -730,27 +711,18 @@ class SoulKnightAdvancedTools @Inject constructor(
 
                 val targetName = "${base}_${targetUid}_$ext"
                 val targetPath = "${scan.filesDir}/$targetName"
-                val existedBefore = rootBackend.exists(targetPath)
-                var bytes = rootBackend.readBytes(entry.fullPath).getOrThrow()
+                var bytes = draft.read(entry.fullPath)
 
                 // Update embedded ChillyUid inside setting_<UID>_ if present
                 if (base.equals("setting", ignoreCase = true)) {
                     val codec = if (isModernPath(entry.name)) "sk_aes_v2" else "sk_des_default"
-                    runCatching {
-                        val txt = rustCore.decryptBytes(profile, codec, bytes).toString(Charsets.UTF_8)
-                        val patched = rustCore.patchJsonPath(txt, "$.ChillyUid", JsonPrimitive(targetUid))
-                        val min = validateAndMinify(patched, targetName)
-                        bytes = encryptAndVerify(profile, codec, min, bytes, targetName)
-                    }
+                    val txt = rustCore.decryptBytes(profile, codec, bytes).toString(Charsets.UTF_8)
+                    val patched = rustCore.patchJsonPath(txt, "$.ChillyUid", JsonPrimitive(targetUid))
+                    val min = validateAndMinify(patched, targetName)
+                    bytes = encryptAndVerify(profile, codec, min, bytes, targetName)
                 }
 
-                val snap = rootBackend.writeBytesTransactional(targetPath, bytes, null, createRollback = existedBefore).getOrThrow()
-                if (!existedBefore) {
-                    rollbacks += RollbackEntry(targetPath, "", createdNew = true)
-                } else if (snap != null) {
-                    rollbacks += RollbackEntry(targetPath, snap.absolutePath)
-                }
-                copied++
+                draft.put(targetPath, bytes)
                 logs += "✓ ${entry.name} → $targetName"
             }
 
@@ -760,19 +732,15 @@ class SoulKnightAdvancedTools @Inject constructor(
                 sourceUid = sourceUid,
                 targetUid = targetUid,
                 preferModern = scan.preferModernFormat,
-                sourcePrefsBytesOverride = null
+                sourcePrefsBytesOverride = null,
+                readPrefs = draft::read,
+                writePrefs = { path, bytes -> draft.put(path, bytes) }
             ).getOrThrow()
-            prefsRes.rollbackPath?.let { rollbacks += RollbackEntry(prefsRes.prefsPath, it) }
             logs += "✓ playerprefs.xml: sao chép ${prefsRes.updatedKeysCount} khóa gameplay (đã lọc bỏ token/tài khoản cũ)"
 
-            val session = if (rollbacks.isNotEmpty()) {
-                quickEngine.saveRollbackSession(
-                    packageName = scan.packageName,
-                    uid = targetUid,
-                    summary = "Chuyển Save UID $sourceUid → $targetUid ($copied tệp)",
-                    entries = rollbacks
-                )
-            } else null
+            quickEngine.syncStagedGame(draft, profile)
+            val copied = draft.files.count { it.path != scan.targets.prefsFile }
+            val session = quickEngine.coordinator.commit(draft, "Chuyển Save UID $sourceUid → $targetUid ($copied tệp)")
 
             UidCloneResult(
                 copiedFilesCount = copied,
@@ -792,33 +760,37 @@ class SoulKnightAdvancedTools @Inject constructor(
     ): Result<UidCloneResult> = withContext(Dispatchers.IO) {
         runCatching {
             check(scan.hasRoot) { "Cần quyền Root để nhập .skdb sang UID" }
+            check(targetUid == scan.selectedUid) { staleSaveMessage() }
             require(targetUid.isNotBlank()) { "Cần UID tài khoản đích đang đăng nhập" }
             require(skdbArchive.exists()) { "Không tìm thấy tệp sao lưu: ${skdbArchive.name}" }
 
             val bundle = loadSoulKnightBundle() ?: error("Không tải được profile Soul Knight")
             val profile = bundle.profile
-            rootBackend.forceStopPackage(scan.packageName)
+            val draft = quickEngine.coordinator.draft(scan)
 
             val stageDir = File(context.cacheDir, "reuid_stage_${System.nanoTime()}").apply { mkdirs() }
             try {
+                val archive = rustCore.inspectBackup(skdbArchive)
+                archive.requireMatchingGame(profile.id, scan.packageName)
                 val extracted = rustCore.verifyAndExtractToStaging(skdbArchive, null, stageDir)
-                val rollbacks = mutableListOf<RollbackEntry>()
+                check(extracted.isNotEmpty()) { bi("Gói sao lưu trống.", "Empty backup.") }
+
                 val logs = mutableListOf<String>()
-                var copied = 0
 
                 // Auto-detect source UID inside the backup archive
-                val detectedSourceUid = extracted
-                    .mapNotNull { SoulKnightQuickPatchEngine.matchUidShardFile(File(it.targetRelativePath).name)?.second }
-                    .groupingBy { it }
-                    .eachCount()
-                    .maxByOrNull { it.value }
-                    ?.key
-                    .orEmpty()
+                val sourceUids = extracted.mapNotNull {
+                    SoulKnightQuickPatchEngine.matchUidShardFile(File(it.targetRelativePath).name)?.second
+                }.distinctBy { it.lowercase() }
+                require(sourceUids.size <= 1) {
+                    bi("Gói có nhiều UID. Hãy chọn bản sao của một tài khoản.",
+                        "Multiple UIDs found. Select a single-account backup.")
+                }
+                val detectedSourceUid = sourceUids.singleOrNull().orEmpty()
 
                 var prefsBytes: ByteArray? = null
                 for (item in extracted) {
                     val localFile = File(item.extractedDiskPath)
-                    if (!localFile.exists()) continue
+                    check(localFile.isFile) { staleSaveMessage() }
                     if (item.isSharedPrefs) {
                         prefsBytes = localFile.readBytes()
                         continue
@@ -826,7 +798,7 @@ class SoulKnightAdvancedTools @Inject constructor(
 
                     val name = File(item.targetRelativePath).name
                     val targetName: String? = when {
-                        name.equals("game.data", ignoreCase = true) -> "game.data"
+                        name.equals("game.data", ignoreCase = true) -> scan.targets.gameFile?.let { File(it).name } ?: "game.data"
                         else -> {
                             val matched = SoulKnightQuickPatchEngine.matchUidShardFile(name)
                             if (matched != null && (detectedSourceUid.isEmpty() || matched.second.equals(detectedSourceUid, ignoreCase = true))) {
@@ -839,48 +811,35 @@ class SoulKnightAdvancedTools @Inject constructor(
 
                     if (targetName == null) continue
                     val targetPath = "${scan.filesDir}/$targetName"
-                    val existedBefore = rootBackend.exists(targetPath)
                     var bytes = localFile.readBytes()
 
                     if (targetName.startsWith("setting_", ignoreCase = true)) {
                         val codec = if (isModernPath(targetName)) "sk_aes_v2" else "sk_des_default"
-                        runCatching {
-                            val txt = rustCore.decryptBytes(profile, codec, bytes).toString(Charsets.UTF_8)
-                            val patched = rustCore.patchJsonPath(txt, "$.ChillyUid", JsonPrimitive(targetUid))
-                            val min = validateAndMinify(patched, targetName)
-                            bytes = encryptAndVerify(profile, codec, min, bytes, targetName)
-                        }
+                        val txt = rustCore.decryptBytes(profile, codec, bytes).toString(Charsets.UTF_8)
+                        val patched = rustCore.patchJsonPath(txt, "$.ChillyUid", JsonPrimitive(targetUid))
+                        val min = validateAndMinify(patched, targetName)
+                        bytes = encryptAndVerify(profile, codec, min, bytes, targetName)
                     }
 
-                    val snap = rootBackend.writeBytesTransactional(targetPath, bytes, null, createRollback = existedBefore).getOrThrow()
-                    if (!existedBefore) {
-                        rollbacks += RollbackEntry(targetPath, "", createdNew = true)
-                    } else if (snap != null) {
-                        rollbacks += RollbackEntry(targetPath, snap.absolutePath)
-                    }
-                    copied++
+                    draft.put(targetPath, bytes)
                     logs += "✓ $name → $targetName"
                 }
 
-                val prefsRes = formatSyncer.clonePrefsBetweenUids(
+                val prefsRes = if (prefsBytes != null) formatSyncer.clonePrefsBetweenUids(
                     profile = profile,
                     packageName = scan.packageName,
                     sourceUid = detectedSourceUid,
                     targetUid = targetUid,
                     preferModern = scan.preferModernFormat,
-                    sourcePrefsBytesOverride = prefsBytes
-                ).getOrThrow()
-                prefsRes.rollbackPath?.let { rollbacks += RollbackEntry(prefsRes.prefsPath, it) }
-                logs += "✓ playerprefs.xml: nạp ${prefsRes.updatedKeysCount} khóa từ ${skdbArchive.name} sang UID $targetUid (đã lọc bỏ tài khoản cũ)"
+                    sourcePrefsBytesOverride = prefsBytes,
+                    readPrefs = draft::read,
+                    writePrefs = { path, bytes -> draft.put(path, bytes) }
+                ).getOrThrow() else PlayerPrefsSyncResult(0, emptyList(), "")
+                if (prefsBytes != null) logs += "✓ playerprefs.xml: nạp ${prefsRes.updatedKeysCount} khóa từ ${skdbArchive.name} sang UID $targetUid (đã lọc bỏ tài khoản cũ)"
 
-                val session = if (rollbacks.isNotEmpty()) {
-                    quickEngine.saveRollbackSession(
-                        packageName = scan.packageName,
-                        uid = targetUid,
-                        summary = "Nhập ${skdbArchive.name} → UID $targetUid ($copied tệp)",
-                        entries = rollbacks
-                    )
-                } else null
+                quickEngine.syncStagedGame(draft, profile)
+                val copied = draft.files.count { it.path != scan.targets.prefsFile }
+                val session = quickEngine.coordinator.commit(draft, "Nhập ${skdbArchive.name} → UID $targetUid ($copied tệp)")
 
                 UidCloneResult(
                     copiedFilesCount = copied,
@@ -920,7 +879,7 @@ class SoulKnightAdvancedTools @Inject constructor(
 
                     (obj["materials"] as? JsonObject)?.let { m ->
                         val cleaned = m.entries
-                            .filter { (k, _) -> !isForbiddenServerMaterial(k) }
+                            .filter { (k, _) -> !isForbiddenServerMaterial(k) && isBulkMaterial(k) }
                             .associate { (k, _) ->
                                 val qty = when {
                                     k.startsWith("material_tape_") || k.startsWith("material_zongzi_leaf_") -> 1
@@ -1167,8 +1126,7 @@ class SoulKnightAdvancedTools @Inject constructor(
     }
 
     private suspend fun loadSoulKnightBundle(): LoadedProfileBundle? {
-        val list = profileRepository.profiles.value.ifEmpty { profileRepository.loadAllProfiles() }
-        return list.firstOrNull { it.profile.id == "chillyroom.soul_knight" }
+        return profileRepository.getSoulKnightBundle()
     }
 
     private fun isModernPath(path: String): Boolean =

@@ -12,6 +12,10 @@ import com.dmedit.core.model.StorageMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import androidx.datastore.preferences.core.emptyPreferences
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,11 +39,11 @@ class SettingsRepository @Inject constructor(
         val APP_LANGUAGE = stringPreferencesKey("app_language")
     }
 
-    val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
+    val settings: Flow<AppSettings> = context.settingsDataStore.data.catch { if (it is java.io.IOException) emit(emptyPreferences()) else throw it }.map { prefs ->
         val langCode = prefs[Keys.APP_LANGUAGE] ?: "vi"
         AppLocaleHolder.updateFromCode(langCode)
         AppSettings(
-            activeProfileId = prefs[Keys.ACTIVE_PROFILE_ID] ?: "chillyroom.soul_knight",
+            activeProfileId = "chillyroom.soul_knight",
             activePackageOverride = prefs[Keys.ACTIVE_PACKAGE_OVERRIDE]?.ifBlank { null },
             filterGameFiles = prefs[Keys.FILTER_GAME_FILES] ?: true,
             forceStopGameBeforeWrite = prefs[Keys.FORCE_STOP_BEFORE_WRITE] ?: true,
@@ -54,6 +58,15 @@ class SettingsRepository @Inject constructor(
             language = langCode
         )
     }
+
+    // Read DataStore once off-main. A cold launch waits on the window background until both values are ready.
+    @Volatile var initialTheme: String? = null
+        private set
+    val darkThemeModeFlow = settings.map { value ->
+        value.darkThemeMode.also { initialTheme = it }
+    }.distinctUntilChanged()
+
+    suspend fun warmAppearance() { darkThemeModeFlow.first() }
 
     suspend fun setActiveProfile(profileId: String, packageOverride: String? = null) {
         context.settingsDataStore.edit { prefs ->

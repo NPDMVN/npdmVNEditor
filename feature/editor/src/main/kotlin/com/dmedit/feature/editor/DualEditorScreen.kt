@@ -2,24 +2,20 @@ package com.dmedit.feature.editor
 
 import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -66,8 +62,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -338,21 +332,7 @@ fun DualEditorScreen(
             if (state.isSaving || state.isRepairingFormat) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color(0xFF06B6D4),
-                                    Color(0xFF6366F1),
-                                    Color(0xFFD946EF),
-                                    Color(0xFFF59E0B)
-                                )
-                            )
-                        )
-                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             state.errorMessage?.let { err ->
@@ -488,6 +468,7 @@ fun DualEditorScreen(
                         isModernFormat = state.isModernFormatFile,
                         availablePresetKeys = state.availablePresetKeys,
                         onPatchField = viewModel::onVisualPatchField,
+                        onNumber = viewModel::editNumber,
                         onPatchMapEntry = viewModel::onVisualPatchMapEntry,
                         onBatchMap = viewModel::onVisualBatchMap,
                         onBatchNestedPairs = viewModel::onVisualBatchNestedPairs,
@@ -498,7 +479,8 @@ fun DualEditorScreen(
                     EditorDisplayMode.RAW -> SoraCodeEditorPane(
                         text = state.rawText,
                         revision = state.revision,
-                        onTextChanged = viewModel::onRawTextChanged,
+                        onTextChanged = viewModel::queueRawText,
+                        flush = viewModel::flushEdits,
                         onEditorCreated = { soraRef = it },
                         modifier = Modifier.fillMaxSize()
                     )
@@ -511,6 +493,7 @@ fun DualEditorScreen(
                             isModernFormat = state.isModernFormatFile,
                             availablePresetKeys = state.availablePresetKeys,
                             onPatchField = viewModel::onVisualPatchField,
+                            onNumber = viewModel::editNumber,
                             onPatchMapEntry = viewModel::onVisualPatchMapEntry,
                             onBatchMap = viewModel::onVisualBatchMap,
                             onBatchNestedPairs = viewModel::onVisualBatchNestedPairs,
@@ -521,7 +504,8 @@ fun DualEditorScreen(
                         SoraCodeEditorPane(
                             text = state.rawText,
                             revision = state.revision,
-                            onTextChanged = viewModel::onRawTextChanged,
+                            onTextChanged = viewModel::queueRawText,
+                            flush = viewModel::flushEdits,
                             onEditorCreated = { soraRef = it },
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
@@ -564,9 +548,9 @@ fun DualEditorScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontFamily = FontFamily.Monospace,
                                     color = when (diff.changeType) {
-                                        ChangeType.ADDED -> Color(0xFF10B981)
-                                        ChangeType.REMOVED -> Color(0xFFF43F5E)
-                                        ChangeType.MODIFIED -> Color(0xFFF59E0B)
+                                        ChangeType.ADDED -> MaterialTheme.colorScheme.secondary
+                                        ChangeType.REMOVED -> MaterialTheme.colorScheme.error
+                                        ChangeType.MODIFIED -> MaterialTheme.colorScheme.tertiary
                                     }
                                 )
                                 diff.oldValue?.let {
@@ -647,8 +631,9 @@ fun DualEditorScreen(
 private fun SoraCodeEditorPane(
     text: String,
     revision: Long,
-    onTextChanged: (String) -> Unit,
-    onEditorCreated: (CodeEditor) -> Unit,
+    onTextChanged: (() -> String) -> Unit,
+    flush: () -> Unit,
+    onEditorCreated: (CodeEditor?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isProgrammaticUpdate = remember { mutableStateOf(false) }
@@ -667,14 +652,19 @@ private fun SoraCodeEditorPane(
                 lastAppliedRevision.value = revision
                 subscribeEvent(ContentChangeEvent::class.java) { _, _ ->
                     if (!isProgrammaticUpdate.value) {
-                        onTextChanged(this.text.toString())
+                        onTextChanged { this.text.toString() }
                     }
                 }
                 onEditorCreated(this)
             }
         },
+        onRelease = { editor ->
+            flush()
+            onEditorCreated(null)
+            editor.release()
+        },
         update = { editor ->
-            if (lastAppliedRevision.value != revision && editor.text.toString() != text) {
+            if (lastAppliedRevision.value != revision) {
                 isProgrammaticUpdate.value = true
                 editor.setText(text)
                 lastAppliedRevision.value = revision
@@ -706,6 +696,11 @@ private fun FindReplaceBar(
         }
     }
 
+    LaunchedEffect(editor, query, matchCase, useRegex) {
+        if (query.isNotEmpty()) kotlinx.coroutines.delay(200)
+        runSearch(query, matchCase, useRegex)
+    }
+
     Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (isNarrow) {
@@ -716,7 +711,7 @@ private fun FindReplaceBar(
                 ) {
                     OutlinedTextField(
                         value = query,
-                        onValueChange = { q -> query = q; runSearch(q, matchCase, useRegex) },
+                        onValueChange = { q -> query = q },
                         singleLine = true,
                         placeholder = { Text(bi("Tìm...", "Find...", lang)) },
                         modifier = Modifier.weight(1f)
@@ -758,7 +753,7 @@ private fun FindReplaceBar(
                 ) {
                     OutlinedTextField(
                         value = query,
-                        onValueChange = { q -> query = q; runSearch(q, matchCase, useRegex) },
+                        onValueChange = { q -> query = q },
                         singleLine = true,
                         placeholder = { Text(bi("Tìm...", "Find...", lang)) },
                         modifier = Modifier.weight(1f)
@@ -792,11 +787,11 @@ private fun FindReplaceBar(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = matchCase, onCheckedChange = { matchCase = it; runSearch(query, it, useRegex) })
+                    Checkbox(checked = matchCase, onCheckedChange = { matchCase = it })
                     Text(bi("Phân biệt hoa thường", "Match case", lang), style = MaterialTheme.typography.bodySmall)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = useRegex, onCheckedChange = { useRegex = it; runSearch(query, matchCase, it) })
+                    Checkbox(checked = useRegex, onCheckedChange = { useRegex = it })
                     Text("Regex", style = MaterialTheme.typography.bodySmall)
                 }
             }

@@ -1,18 +1,22 @@
 {
   "schemaVersion": 2,
   "id": "sk_statistic",
+  "titleEn": "Soul Knight — Statistics, codex & forge (statistic)",
   "title": "Soul Knight — Thống kê, Sổ tay & Bàn Rèn Vũ khí (statistic)",
+  "descriptionEn": "Unlock crafting and codex entries for 1,083 weapons by raising both counters to at least 8.",
   "description": "Mở khóa chế tạo & sổ tay toàn bộ 1.083 vũ khí chuẩn 8.8.1 tại Bàn Rèn / Hầm (object2ObtainTime + _weaponUsedTimes >= 8).",
   "catalogRef": "catalogs/items_vi_en.json",
   "presetRef": "presets/full_resources_80810.json",
   "sections": [
     {
       "id": "forge_unlock",
+      "titleEn": "Forge & weapon codex (1,083)",
       "title": "Bàn Rèn & Sổ tay Vũ khí (1.083)",
       "fields": [
         {
           "type": "inventory_grid",
           "id": "object_obtain_times",
+          "labelEn": "Weapon pickups (8 or more to unlock forging)",
           "label": "Số lần nhặt vũ khí Sổ tay & Bàn Rèn (object2ObtainTime — >= 8 lần sẽ mở rèn)",
           "jsonPath": "$.object2ObtainTime",
           "valueType": "int_count",
@@ -20,11 +24,13 @@
           "max": 99999,
           "batchSetPresets": [10, 100, 888],
           "presetKey": "forge_weapons_all",
-          "presetButtonLabel": "+ Nạp & mở rèn Full 1.083 vũ khí (Sổ tay)"
+          "presetButtonLabelEn": "+ Sync forge and codex for 1,083 weapons",
+          "presetButtonLabel": "+ Đồng bộ Bàn Rèn và Sổ tay · 1.083 vũ khí"
         },
         {
           "type": "inventory_grid",
           "id": "weapon_used_times",
+          "labelEn": "Weapon use counts (_weaponUsedTimes)",
           "label": "Thống kê sử dụng vũ khí (_weaponUsedTimes)",
           "jsonPath": "$.StatisticsData.WeaponGameStatisticData._weaponUsedTimes",
           "valueType": "int_count",
@@ -32,17 +38,20 @@
           "max": 99999,
           "batchSetPresets": [10, 100, 888],
           "presetKey": "forge_weapons_all",
-          "presetButtonLabel": "+ Nạp Full 1.083 vũ khí (_weaponUsedTimes)"
+          "presetButtonLabelEn": "+ Sync forge and codex for 1,083 weapons",
+          "presetButtonLabel": "+ Đồng bộ Bàn Rèn và Sổ tay · 1.083 vũ khí"
         }
       ]
     },
     {
       "id": "stats_misc",
+      "titleEn": "Stats & bare hands",
       "title": "Chỉ số & Tay không",
       "fields": [
         {
           "type": "number_stepper",
           "id": "hand_cut_index",
+          "labelEn": "Bare-hand attack effect",
           "label": "Kiểu hiệu ứng đòn Tay Không (hand_cut_index)",
           "jsonPath": "$.hand_cut_index",
           "min": 0,
@@ -54,6 +63,7 @@
         {
           "type": "number_stepper",
           "id": "buy_good_times",
+          "labelEn": "Items purchased",
           "label": "Số lần mua hàng (buy_good_times)",
           "jsonPath": "$.buy_good_times",
           "min": 0,
@@ -65,6 +75,7 @@
         {
           "type": "number_stepper",
           "id": "explode_kill_enemy",
+          "labelEn": "Enemies killed by explosions",
           "label": "Tiêu diệt quái bằng vụ nổ (explode_kill_enemy)",
           "jsonPath": "$.explode_kill_enemy",
           "min": 0,

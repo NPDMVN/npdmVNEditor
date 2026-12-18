@@ -29,11 +29,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -56,15 +56,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dmedit.app.ui.theme.DmeditTheme
-import com.dmedit.core.model.AppSettings
+import androidx.activity.viewModels
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import com.dmedit.feature.editor.QuickModViewModel
 import com.dmedit.core.shell.AppLanguage
 import com.dmedit.core.shell.AppLocaleHolder
 import com.dmedit.core.shell.SettingsRepository
@@ -82,28 +86,22 @@ import javax.inject.Inject
 private enum class MainTab(
     val labelVi: String,
     val labelEn: String,
-    val icon: ImageVector,
-    val accentLight: Color,
-    val accentDark: Color
+    val icon: ImageVector
 ) {
-    QUICK_MOD("Sửa Nhanh", "Quick Mod", Icons.Default.Bolt, Color(0xFF0284C7), Color(0xFF22D3EE)),
-    FILES("Tệp Save", "Save Files", Icons.Default.Folder, Color(0xFF9333EA), Color(0xFFC084FC)),
-    BACKUPS("Backup", "Backups", Icons.Default.Archive, Color(0xFF059669), Color(0xFF34D399)),
-    SPOOFER("Spoofer", "Spoofer", Icons.Default.Security, Color(0xFFEA580C), Color(0xFFFBBF24)),
-    SETTINGS("Cài đặt", "Settings", Icons.Default.Settings, Color(0xFFDB2777), Color(0xFFF472B6));
+    QUICK_MOD("Sửa nhanh", "Quick edit", Icons.Rounded.Bolt),
+    FILES("Tệp", "Files", Icons.Rounded.Folder),
+    BACKUPS("Sao lưu", "Backups", Icons.Rounded.Archive),
+    SPOOFER("Spoofer", "Spoofer", Icons.Rounded.Security),
+    SETTINGS("Cài đặt", "Settings", Icons.Rounded.Settings);
 
-    fun label(lang: AppLanguage): String = bi(labelVi, labelEn, lang)
-    fun accent(darkTheme: Boolean): Color = if (darkTheme) accentDark else accentLight
+    fun label(lang: AppLanguage, short: Boolean = false): String = when {
+        !short -> bi(labelVi, labelEn, lang)
+        this == QUICK_MOD -> bi("Sửa", "Edit", lang)
+        this == SPOOFER -> "ID"
+        this == BACKUPS -> bi("Sao lưu", "Backups", lang)
+        else -> bi(labelVi, labelEn, lang)
+    }
 }
-
-private val PrismRainbowColors = listOf(
-    Color(0xFF06B6D4),
-    Color(0xFF6366F1),
-    Color(0xFFD946EF),
-    Color(0xFFF43F5E),
-    Color(0xFFF59E0B),
-    Color(0xFF10B981)
-)
 
 private data class EditorTarget(
     val filePath: String,
@@ -119,12 +117,28 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
+    private val quickMod by viewModels<QuickModViewModel>()
+    private var wasBackgrounded = false
+
+    override fun onStop() {
+        wasBackgrounded = true
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (wasBackgrounded) {
+            wasBackgrounded = false
+            quickMod.onAppResumed()
+        }
+    }
+
     private val incomingBackupUriFlow = MutableStateFlow<Uri?>(null)
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestAllFilesAccessIfNeeded()
+        if (savedInstanceState == null) requestAllFilesAccessIfNeeded()
 
         val incomingUri = if (intent?.action == Intent.ACTION_VIEW) intent.data else null
         if (incomingUri != null) {
@@ -133,9 +147,10 @@ class MainActivity : ComponentActivity() {
         val initialTab = if (incomingUri != null) MainTab.BACKUPS else MainTab.QUICK_MOD
 
         setContent {
-            val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+            val theme by settingsRepository.darkThemeModeFlow.collectAsStateWithLifecycle(initialValue = settingsRepository.initialTheme)
+            if (theme == null) return@setContent
             val systemDark = isSystemInDarkTheme()
-            val useDarkTheme = when (settings.darkThemeMode) {
+            val useDarkTheme = when (theme) {
                 "dark" -> true
                 "light" -> false
                 else -> systemDark
@@ -147,13 +162,12 @@ class MainActivity : ComponentActivity() {
                 val isWideScreen = windowSizeClass.widthSizeClass == WindowWidthSizeClass.Expanded ||
                     windowSizeClass.widthSizeClass == WindowWidthSizeClass.Medium
 
-                Surface(modifier = Modifier.fillMaxSize()) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     DmeditRootApp(
                         initialTab = initialTab,
                         incomingBackupUri = liveIncomingUri,
                         onIncomingBackupUriConsumed = { incomingBackupUriFlow.value = null },
                         isWideScreen = isWideScreen,
-                        darkTheme = useDarkTheme,
                         lang = lang
                     )
                 }
@@ -191,9 +205,9 @@ private fun DmeditRootApp(
     incomingBackupUri: Uri?,
     onIncomingBackupUriConsumed: () -> Unit,
     isWideScreen: Boolean,
-    darkTheme: Boolean,
     lang: AppLanguage
 ) {
+    val stateHolder = rememberSaveableStateHolder()
     var activeTab by rememberSaveable { mutableStateOf(initialTab) }
     var editorTarget by remember { mutableStateOf<EditorTarget?>(null) }
 
@@ -213,6 +227,7 @@ private fun DmeditRootApp(
     }
 
     val config = LocalConfiguration.current
+    val narrowLabels = config.screenWidthDp / config.fontScale < 360
     val useNavigationRail = isWideScreen || config.screenWidthDp >= 600
     val useTwoColumns = config.screenWidthDp >= 680
 
@@ -251,23 +266,24 @@ private fun DmeditRootApp(
                         .verticalScroll(rememberScrollState())
                 ) {
                     MainTab.entries.forEach { tab ->
-                        val accent = tab.accent(darkTheme)
+                        val accent = MaterialTheme.colorScheme.primary
                         NavigationRailItem(
                             selected = activeTab == tab,
                             onClick = { activeTab = tab },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = accent,
                                 selectedTextColor = accent,
-                                indicatorColor = accent.copy(alpha = if (darkTheme) 0.22f else 0.16f),
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
-                            icon = { Icon(tab.icon, contentDescription = tab.label(lang)) },
+                            icon = { Icon(tab.icon, contentDescription = null) },
                             label = {
                                 Text(
-                                    text = tab.label(lang),
-                                    maxLines = 1,
-                                    softWrap = false,
+                                    text = tab.label(lang, config.fontScale > 1.15f),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -278,11 +294,12 @@ private fun DmeditRootApp(
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(2.dp)
-                    .background(Brush.verticalGradient(PrismRainbowColors))
+                    .width(1.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant)
             )
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                 TabContent(
+                    stateHolder = stateHolder,
                     activeTab = activeTab,
                     isWideScreen = useTwoColumns,
                     incomingBackupUri = incomingBackupUri,
@@ -294,34 +311,36 @@ private fun DmeditRootApp(
     } else {
         // Portrait / Mobile compact layout using bottom NavigationBar with full safe-drawing & IME insets
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(2.dp)
-                            .background(Brush.horizontalGradient(PrismRainbowColors))
+                            .height(1.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant)
                     )
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         MainTab.entries.forEach { tab ->
-                            val accent = tab.accent(darkTheme)
+                            val accent = MaterialTheme.colorScheme.primary
                             NavigationBarItem(
                                 selected = activeTab == tab,
                                 onClick = { activeTab = tab },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = accent,
                                     selectedTextColor = accent,
-                                    indicatorColor = accent.copy(alpha = if (darkTheme) 0.22f else 0.16f),
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
-                                icon = { Icon(tab.icon, contentDescription = tab.label(lang)) },
+                                icon = { Icon(tab.icon, contentDescription = null) },
                                 label = {
                                     Text(
-                                        text = tab.label(lang),
-                                        maxLines = 1,
-                                        softWrap = false,
+                                        text = tab.label(lang, narrowLabels),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -338,6 +357,7 @@ private fun DmeditRootApp(
                     .imePadding()
             ) {
                 TabContent(
+                    stateHolder = stateHolder,
                     activeTab = activeTab,
                     isWideScreen = false,
                     incomingBackupUri = incomingBackupUri,
@@ -351,35 +371,40 @@ private fun DmeditRootApp(
 
 @Composable
 private fun TabContent(
+    stateHolder: SaveableStateHolder,
     activeTab: MainTab,
     isWideScreen: Boolean,
     incomingBackupUri: Uri?,
     onIncomingUriConsumed: () -> Unit,
     onOpenEditor: (EditorTarget) -> Unit
 ) {
-    when (activeTab) {
-        MainTab.QUICK_MOD -> QuickModScreen(isWideScreen = isWideScreen)
-        MainTab.FILES -> ExplorerScreen(
-            onOpenFileForEdit = { filePath, profileId, packageName ->
-                onOpenEditor(EditorTarget(filePath, profileId, packageName))
-            }
-        )
-        MainTab.BACKUPS -> BackupsScreen(
-            incomingBackupUri = incomingBackupUri,
-            onIncomingUriConsumed = onIncomingUriConsumed,
-            onEditInsideArchive = { archivePath, entryPath, profileId, packageName ->
-                onOpenEditor(
-                    EditorTarget(
-                        filePath = entryPath,
-                        profileId = profileId,
-                        packageName = packageName,
-                        archivePath = archivePath,
-                        archiveEntryPath = entryPath
-                    )
+    Crossfade(targetState = activeTab, animationSpec = tween(160), label = "tabs") { tab ->
+        stateHolder.SaveableStateProvider(tab.name) {
+            when (tab) {
+                MainTab.QUICK_MOD -> QuickModScreen(isWideScreen = isWideScreen)
+                MainTab.FILES -> ExplorerScreen(
+                    onOpenFileForEdit = { filePath, profileId, packageName ->
+                        onOpenEditor(EditorTarget(filePath, profileId, packageName))
+                    }
                 )
+                MainTab.BACKUPS -> BackupsScreen(
+                    incomingBackupUri = incomingBackupUri,
+                    onIncomingUriConsumed = onIncomingUriConsumed,
+                    onEditInsideArchive = { archivePath, entryPath, profileId, packageName ->
+                        onOpenEditor(
+                            EditorTarget(
+                                filePath = entryPath,
+                                profileId = profileId,
+                                packageName = packageName,
+                                archivePath = archivePath,
+                                archiveEntryPath = entryPath
+                            )
+                        )
+                    }
+                )
+                MainTab.SPOOFER -> SpooferScreen()
+                MainTab.SETTINGS -> SettingsScreen()
             }
-        )
-        MainTab.SPOOFER -> SpooferScreen()
-        MainTab.SETTINGS -> SettingsScreen()
+        }
     }
 }

@@ -1,9 +1,7 @@
 package com.dmedit.feature.spoofer
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Casino
@@ -42,9 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +48,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dmedit.core.shell.AppLocaleHolder
 import com.dmedit.core.shell.bi
 
+private enum class PendingAction { CLEAR, CUSTOM, RANDOM, RESTORE }
+
+internal fun validSsaid(value: String) = value.length == 16 && value.all { it in "0123456789abcdefABCDEF" }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SpooferScreen(
@@ -61,49 +59,25 @@ fun SpooferScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lang by AppLocaleHolder.language.collectAsStateWithLifecycle()
-    var customSsaid by remember { mutableStateOf("") }
+    var pending by remember(state.packageName) { mutableStateOf<PendingAction?>(null) }
+    var customSsaid by remember(state.packageName) { mutableStateOf("") }
     var confirmRebootAction by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Vibrant Amber-Rose-Violet Banner
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFFEA580C), Color(0xFFDB2777), Color(0xFF7C3AED))
-                    )
-                )
-                .padding(12.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Spoofer — Account & Android ID (SSAID)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                    Text(
-                        text = bi(
-                            "Gói mục tiêu: ${state.packageName.ifBlank { "Chưa xác định" }}",
-                            "Target Package: ${state.packageName.ifBlank { "Unknown" }}",
-                            lang
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.88f)
-                    )
-                }
-                IconButton(onClick = viewModel::refresh) {
-                    Icon(Icons.Default.Refresh, tint = Color.White, contentDescription = bi("Tải lại", "Refresh", lang))
-                }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Spoofer", style = MaterialTheme.typography.titleLarge)
+                Text(state.packageName.ifBlank { bi("Chưa chọn gói game", "No game selected", lang) },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = viewModel::refresh, enabled = !state.isLoading) {
+                Icon(Icons.Default.Refresh, contentDescription = bi("Tải lại", "Refresh", lang))
             }
         }
 
@@ -125,21 +99,15 @@ fun SpooferScreen(
         // Card 1: Account Eraser (Violet-Magenta Accent)
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            border = BorderStroke(1.dp, Color(0xFFA855F7).copy(alpha = 0.45f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF8B5CF6), Color(0xFFEC4899))))
-            )
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     bi("1. Xóa Liên kết Tài khoản (Account ID)", "1. Clear Account Links (Account ID)", lang),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFA855F7)
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     text = if (state.accountKeysFound.isEmpty()) {
@@ -154,7 +122,7 @@ fun SpooferScreen(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Button(
-                    onClick = viewModel::clearAccountData,
+                    onClick = { pending = PendingAction.CLEAR },
                     enabled = !state.isLoading && state.accountKeysFound.isNotEmpty()
                 ) {
                     Icon(Icons.Default.DeleteSweep, contentDescription = null)
@@ -166,21 +134,15 @@ fun SpooferScreen(
         // Card 2: SSAID (Device ID) Spoofer (Amber-Orange Accent)
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(Brush.horizontalGradient(listOf(Color(0xFFF59E0B), Color(0xFFEA580C))))
-            )
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     bi("2. Đổi Android ID / SSAID (${state.ssaidFormat.name})", "2. Spoof Android ID / SSAID (${state.ssaidFormat.name})", lang),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFF59E0B)
+                    color = MaterialTheme.colorScheme.tertiary
                 )
                 Text(
                     text = bi(
@@ -215,8 +177,8 @@ fun SpooferScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Button(
-                        onClick = { viewModel.applyNewSsaid(customSsaid) },
-                        enabled = !state.isLoading && customSsaid.length == 16 && state.currentSsaid != null
+                        onClick = { pending = PendingAction.CUSTOM },
+                        enabled = !state.isLoading && validSsaid(customSsaid) && state.currentSsaid != null
                     ) {
                         Text(bi("Áp dụng", "Apply", lang), maxLines = 1, softWrap = false)
                     }
@@ -227,14 +189,14 @@ fun SpooferScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Button(
-                        onClick = { viewModel.applyNewSsaid() },
+                        onClick = { pending = PendingAction.RANDOM },
                         enabled = !state.isLoading && state.currentSsaid != null
                     ) {
                         Icon(Icons.Default.Casino, contentDescription = null)
                         Text(bi(" Ngẫu nhiên SSAID", " Randomize SSAID", lang))
                     }
                     if (state.hasOriginalSsaidBackup) {
-                        OutlinedButton(onClick = viewModel::restoreOriginalSsaid, enabled = !state.isLoading) {
+                        OutlinedButton(onClick = { pending = PendingAction.RESTORE }, enabled = !state.isLoading) {
                             Icon(Icons.Default.Restore, contentDescription = null)
                             Text(bi(" Khôi phục gốc", " Restore Original", lang))
                         }
@@ -246,21 +208,15 @@ fun SpooferScreen(
         // Card 3: Reboot Controls (Rose-Coral Accent)
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            border = BorderStroke(1.dp, Color(0xFFF43F5E).copy(alpha = 0.45f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(Brush.horizontalGradient(listOf(Color(0xFFF43F5E), Color(0xFFEF4444))))
-            )
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     bi("3. Áp dụng thay đổi hệ thống", "3. Apply System Changes", lang),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFF43F5E)
+                    color = MaterialTheme.colorScheme.error
                 )
                 Text(
                     text = if (state.isEmulator) {
@@ -295,6 +251,37 @@ fun SpooferScreen(
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    pending?.let { action ->
+        val warning = when (action) {
+            PendingAction.CLEAR -> bi("Xóa liên kết tài khoản trên máy? Bạn có thể phải đăng nhập lại.",
+                "Clear local account links? You may need to sign in again.", lang)
+            PendingAction.CUSTOM, PendingAction.RANDOM -> bi(
+                "Thay đổi mã nhận dạng của trò chơi? Thao tác này có thể ảnh hưởng đến đăng nhập.",
+                "Change the game’s device ID? This may affect sign-in.", lang)
+            PendingAction.RESTORE -> bi("Khôi phục toàn bộ tệp SSAID? Thao tác này có thể ảnh hưởng đến ứng dụng khác.",
+                "Restore the entire SSAID file? This may affect other apps.", lang)
+        }
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(bi("Xác nhận thay đổi", "Confirm change", lang)) },
+            text = { Text(state.packageName + "\n\n" + warning) },
+            confirmButton = {
+                TextButton(enabled = !state.isLoading, onClick = {
+                    pending = null
+                    when (action) {
+                        PendingAction.CLEAR -> viewModel.clearAccountData()
+                        PendingAction.CUSTOM -> viewModel.applyNewSsaid(customSsaid)
+                        PendingAction.RANDOM -> viewModel.applyNewSsaid()
+                        PendingAction.RESTORE -> viewModel.restoreOriginalSsaid()
+                    }
+                }) { Text(bi("Xác nhận", "Confirm", lang)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null }) { Text(bi("Hủy", "Cancel", lang)) }
+            }
+        )
     }
 
     confirmRebootAction?.let { action ->

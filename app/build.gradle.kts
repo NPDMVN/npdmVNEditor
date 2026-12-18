@@ -14,8 +14,8 @@ android {
         applicationId = "com.dmedit.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.3.2"
+        versionCode = 16
+        versionName = "1.4.2"
         setProperty("archivesBaseName", "npdmVNEditor")
 
         ndk {
@@ -70,6 +70,7 @@ dependencies {
     implementation(project(":feature:spoofer"))
     implementation(project(":feature:settings"))
 
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)

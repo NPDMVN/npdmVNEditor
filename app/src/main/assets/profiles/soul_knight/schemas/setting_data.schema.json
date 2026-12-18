@@ -1,47 +1,57 @@
 {
   "schemaVersion": 2,
   "id": "sk_setting_data",
+  "titleEn": "Soul Knight — Settings & format flags (setting)",
   "title": "Soul Knight — Cài đặt & Cờ định dạng (setting)",
+  "descriptionEn": "Adjust the Rijndael format, sandbox flight and display options.",
   "description": "Bật/tắt cờ định dạng Rijndael (.data.new), chế độ bay Sandbox và các tùy chọn hiển thị.",
   "sections": [
     {
       "id": "format_flags",
+      "titleEn": "Save format & options",
       "title": "Định dạng Save & Tiện ích",
       "fields": [
         {
           "type": "boolean_switch",
           "id": "use_rij_data",
+          "labelEn": "Use .data.new (UseRijData)",
           "label": "Dùng định dạng mới .data.new (UseRijData)",
           "jsonPath": "$.UseRijData",
+          "descriptionEn": "On uses .data.new (AES-256). Off uses the older .data (DES) format.",
           "description": "True = đọc/ghi .data.new (AES-256). False = đọc/ghi .data cũ (DES)."
         },
         {
           "type": "boolean_switch",
           "id": "use_newton_json",
+          "labelEn": "Use NewtonJson",
           "label": "Dùng NewtonJson (UseNewtonJsonData)",
           "jsonPath": "$.UseNewtonJsonData"
         },
         {
           "type": "boolean_switch",
           "id": "sandbox_flyable",
+          "labelEn": "Allow flight in Sandbox",
           "label": "Cho phép bay trong Sandbox (sandboxFlyable)",
           "jsonPath": "$.sandboxFlyable"
         },
         {
           "type": "boolean_switch",
           "id": "show_init_weapon",
+          "labelEn": "Show starting weapon",
           "label": "Hiển thị vũ khí khởi đầu (showInitWeapon)",
           "jsonPath": "$.showInitWeapon"
         },
         {
           "type": "boolean_switch",
           "id": "double_click_buff",
+          "labelEn": "Double-tap to select a buff",
           "label": "Chạm đúp chọn Buff (doubleClickSelectBuff)",
           "jsonPath": "$.doubleClickSelectBuff"
         },
         {
           "type": "string_input",
           "id": "chilly_uid",
+          "labelEn": "ChillyRoom UID (ChillyUid)",
           "label": "ChillyRoom UID (ChillyUid)",
           "jsonPath": "$.ChillyUid",
           "readOnly": true
@@ -49,6 +59,7 @@
         {
           "type": "string_input",
           "id": "bgm_name",
+          "labelEn": "Lobby music",
           "label": "Nhạc nền phòng chờ (bgmName)",
           "jsonPath": "$.bgmName"
         }

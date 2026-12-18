@@ -530,6 +530,21 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn rejects_empty_partial_blocks_and_invalid_keys() {
+        for n in 0..64 {
+            let bytes = vec![0u8; n];
+            if n == 0 || n % 16 != 0 {
+                assert!(aes_cbc_zero_bom_decrypt(&bytes, &[0; 16], &[0; 16]).is_err());
+            }
+            if n == 0 || n % 8 != 0 {
+                assert!(des_cbc_decrypt(&bytes, &[0; 8], &[0; 8]).is_err());
+            }
+        }
+        assert!(des_cbc_decrypt(&[0; 8], &[0; 7], &[0; 8]).is_err());
+        assert!(aes_cbc_zero_bom_decrypt(&[0; 16], &[0; 1], &[0; 16]).is_err());
+    }
+
+    #[test]
     fn xor_des_aes_chain_round_trip() {
         let mut codecs = BTreeMap::new();
         codecs.insert(

@@ -14,9 +14,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 import java.io.File
-import java.io.InputStream
-import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,8 +30,7 @@ data class PresetOverrideInfo(
 
 data class LoadedProfileBundle(
     val profile: GameProfile,
-    val sourceDir: String,
-    val isExternal: Boolean
+    val sourceDir: String
 )
 
 @Singleton
@@ -43,88 +42,52 @@ class ProfileRepository @Inject constructor(
         isLenient = true
     }
 
-    private val externalRoot: File
-        get() = File(context.filesDir, "external_profiles").apply { mkdirs() }
-
-    private val _profiles = MutableStateFlow<List<LoadedProfileBundle>>(emptyList())
-    val profiles: StateFlow<List<LoadedProfileBundle>> = _profiles.asStateFlow()
-
     private val _presetRevision = MutableStateFlow(0L)
     val presetRevision: StateFlow<Long> = _presetRevision.asStateFlow()
-
-    suspend fun loadAllProfiles(): List<LoadedProfileBundle> = withContext(Dispatchers.IO) {
-        val map = LinkedHashMap<String, LoadedProfileBundle>()
-
-        // 1. Load built-in profiles from assets/profiles/
-        val assetFolders = runCatching { context.assets.list("profiles")?.toList() ?: emptyList() }
-            .getOrDefault(emptyList())
-        for (folder in assetFolders) {
-            runCatching {
-                val raw = context.assets.open("profiles/$folder/profile.json")
-                    .bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val profile = json.decodeFromString(GameProfile.serializer(), raw)
-                map[profile.id] = LoadedProfileBundle(
-                    profile = profile,
-                    sourceDir = "profiles/$folder",
-                    isExternal = false
-                )
-            }
-        }
-
-        // 2. Load user-imported external profiles (can override built-in profiles when game updates!)
-        externalRoot.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-            val profileFile = File(dir, "profile.json")
-            if (profileFile.exists()) {
-                runCatching {
-                    val profile = json.decodeFromString(GameProfile.serializer(), profileFile.readText(Charsets.UTF_8))
-                    map[profile.id] = LoadedProfileBundle(
-                        profile = profile,
-                        sourceDir = dir.absolutePath,
-                        isExternal = true
-                    )
-                }
-            }
-        }
-
-        val list = map.values.toList()
-        _profiles.value = list
-        list
+    private val soulKnight by lazy {
+        val dir = "profiles/soul_knight"
+        val raw = context.assets.open("$dir/profile.json").bufferedReader().use { it.readText() }
+        LoadedProfileBundle(json.decodeFromString(GameProfile.serializer(), raw), dir)
     }
+
+    suspend fun getSoulKnightBundle() = withContext(Dispatchers.IO) { soulKnight }
+
+    private val schemas = RevisionCache<VisualSchema>()
+    private val catalogs = RevisionCache<ItemCatalog>()
+    private val packs = RevisionCache<Map<String, JsonElement>>()
 
     suspend fun loadVisualSchema(bundle: LoadedProfileBundle, relativePath: String): VisualSchema? =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val raw = readRelativeText(bundle, relativePath) ?: return@runCatching null
-                json.decodeFromString(VisualSchema.serializer(), raw)
-            }.getOrNull()
+            val lang = AppLocaleHolder.current
+            schemas.get("$lang/$relativePath", presetRevision.value) {
+                runCatching {
+                    val raw = json.parseToJsonElement(readRelativeText(bundle, relativePath))
+                    json.decodeFromJsonElement(VisualSchema.serializer(), if (lang == AppLanguage.EN)
+                        englishSchema(raw) else raw)
+                }.getOrNull()
+            }
         }
 
     suspend fun loadItemCatalog(bundle: LoadedProfileBundle, relativePath: String): ItemCatalog? =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val raw = readRelativeText(bundle, relativePath) ?: return@runCatching null
-                json.decodeFromString(ItemCatalog.serializer(), raw)
-            }.getOrNull()
+            catalogs.get(relativePath, presetRevision.value) {
+                runCatching { json.decodeFromString(ItemCatalog.serializer(), readRelativeText(bundle, relativePath)) }.getOrNull()
+            }
         }
 
-    suspend fun loadPresetPack(
-        bundle: LoadedProfileBundle,
-        relativePath: String
-    ): Map<String, JsonElement> = withContext(Dispatchers.IO) {
-        val base = runCatching {
-            val raw = readRelativeText(bundle, relativePath) ?: return@runCatching emptyMap()
-            (json.parseToJsonElement(raw) as? JsonObject)?.toMap() ?: emptyMap()
-        }.getOrDefault(emptyMap())
-
-        val overrideFile = presetOverrideFile(bundle.profile.id)
-        if (!overrideFile.exists()) return@withContext base
-
-        val overrideMap = runCatching {
-            (json.parseToJsonElement(overrideFile.readText(Charsets.UTF_8)) as? JsonObject)?.toMap()
-        }.getOrNull() ?: return@withContext base
-
-        mergePresetMaps(base, overrideMap)
-    }
+    suspend fun loadPresetPack(bundle: LoadedProfileBundle, relativePath: String): Map<String, JsonElement> =
+        withContext(Dispatchers.IO) {
+            packs.get(relativePath, presetRevision.value) {
+                val base = runCatching {
+                    json.parseToJsonElement(readRelativeText(bundle, relativePath)) as JsonObject
+                }.getOrNull() ?: return@get null
+                val file = presetOverrideFile(bundle.profile.id)
+                val extra = if (file.isFile) runCatching {
+                    json.parseToJsonElement(file.readText()) as JsonObject
+                }.getOrNull() else null
+                if (extra == null) base else mergePresetMaps(base, extra)
+            }.orEmpty()
+        }
 
     fun presetOverrideFile(profileId: String): File {
         val safeId = profileId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
@@ -246,61 +209,29 @@ class ProfileRepository @Inject constructor(
         }
     }
 
-    suspend fun importProfileJson(rawJson: String): Result<GameProfile> = withContext(Dispatchers.IO) {
-        runCatching {
-            val profile = json.decodeFromString(GameProfile.serializer(), rawJson)
-            val safeId = profile.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val targetDir = File(externalRoot, safeId).apply { mkdirs() }
-            File(targetDir, "profile.json").writeText(rawJson, Charsets.UTF_8)
-            loadAllProfiles()
-            profile
-        }
-    }
+    private fun readRelativeText(bundle: LoadedProfileBundle, relativePath: String): String =
+        context.assets.open("${bundle.sourceDir}/${relativePath.trimStart('/')}").bufferedReader().use { it.readText() }
+}
 
-    suspend fun importProfileZip(inputStream: InputStream): Result<GameProfile> = withContext(Dispatchers.IO) {
-        runCatching {
-            val tempDir = File(context.cacheDir, "profile_import_${System.nanoTime()}").apply { mkdirs() }
-            try {
-                ZipInputStream(inputStream).use { zis ->
-                    var entry = zis.nextEntry
-                    while (entry != null) {
-                        if (!entry.isDirectory) {
-                            val clean = entry.name.replace('\\', '/').trimStart('/')
-                            require(!clean.contains("..")) { "Unsafe entry path in profile zip: $clean" }
-                            val dest = File(tempDir, clean)
-                            dest.parentFile?.mkdirs()
-                            dest.outputStream().use { zis.copyTo(it) }
-                        }
-                        zis.closeEntry()
-                        entry = zis.nextEntry
-                    }
-                }
-                val profileJsonFile = File(tempDir, "profile.json")
-                require(profileJsonFile.exists()) { "Gói profile thiếu tệp profile.json ở thư mục gốc" }
-                val profile = json.decodeFromString(
-                    GameProfile.serializer(),
-                    profileJsonFile.readText(Charsets.UTF_8)
-                )
-                val safeId = profile.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                val finalDir = File(externalRoot, safeId)
-                if (finalDir.exists()) finalDir.deleteRecursively()
-                tempDir.copyRecursively(finalDir, overwrite = true)
-                loadAllProfiles()
-                profile
-            } finally {
-                tempDir.deleteRecursively()
-            }
-        }
-    }
+/** Keep just the latest successful load per path, even after many preset updates. */
+internal class RevisionCache<T : Any> {
+    private val entries = mutableMapOf<String, Pair<Long, T>>()
 
-    private fun readRelativeText(bundle: LoadedProfileBundle, relativePath: String): String? {
-        val clean = relativePath.trimStart('/')
-        return if (bundle.isExternal) {
-            val f = File(bundle.sourceDir, clean)
-            if (f.exists()) f.readText(Charsets.UTF_8) else null
-        } else {
-            context.assets.open("${bundle.sourceDir}/$clean")
-                .bufferedReader(Charsets.UTF_8).use { it.readText() }
-        }
+    @Synchronized
+    fun get(path: String, revision: Long, load: () -> T?): T? {
+        val cached = entries[path]
+        if (cached?.first == revision) return cached.second
+        return load()?.also { if (cached == null || revision >= cached.first) entries[path] = revision to it }
     }
 }
+
+/** Resolve display strings only. The saved JSON paths and preset IDs stay language independent. */
+internal fun englishSchema(node: JsonElement): JsonElement = when (node) {
+    is JsonArray -> JsonArray(node.map(::englishSchema))
+    is JsonObject -> JsonObject(node.mapValues { (key, value) ->
+        if (key in schemaLabels) (node[key + "En"] as? JsonPrimitive) ?: value else englishSchema(value)
+    })
+    else -> node
+}
+
+private val schemaLabels = setOf("title", "description", "label", "buttonLabel", "presetButtonLabel", "itemPrefix")

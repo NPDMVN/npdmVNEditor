@@ -1,48 +1,57 @@
 {
   "schemaVersion": 2,
   "id": "sk_monsrise",
+  "titleEn": "Soul Knight — Monster Arena (monsrise_data)",
   "title": "Soul Knight — Đấu Trường Quái Vật (monsrise_data)",
+  "descriptionEn": "Unlock 25 level 5 monsters and 35 level 8 emblems.",
   "description": "Mở khóa toàn bộ 25 Quái vật cấp 5 và 35 Ấn ký cấp 8 trong Đấu trường Quái vật.",
   "catalogRef": "catalogs/items_vi_en.json",
   "presetRef": "presets/full_resources_80810.json",
   "sections": [
     {
       "id": "monsters",
+      "titleEn": "Monsters & emblems",
       "title": "Quái vật & Ấn ký",
       "fields": [
         {
           "type": "inventory_grid",
           "id": "collected_monsters",
+          "labelEn": "Collected monsters (up to level 5)",
           "label": "Quái vật đã thu thập (CollectedMonsters — cấp 5 tối đa)",
           "jsonPath": "$.CollectedMonsters",
           "valueType": "int_count",
           "min": 0,
-          "max": 10,
+          "max": 5,
           "batchSetPresets": [5],
           "presetKey": "monsrise_monsters_all",
+          "presetButtonLabelEn": "+ Add 25 level 5 monsters",
           "presetButtonLabel": "+ Nạp Full 25 Quái vật Lv.5"
         },
         {
           "type": "inventory_grid",
           "id": "collected_emblems",
+          "labelEn": "Collected emblems (up to level 8)",
           "label": "Ấn ký đã thu thập (CollectedEmblems — cấp 8 tối đa)",
           "jsonPath": "$.CollectedEmblems",
           "valueType": "int_count",
           "min": 0,
-          "max": 10,
+          "max": 8,
           "batchSetPresets": [8],
           "presetKey": "monsrise_emblems_all",
+          "presetButtonLabelEn": "+ Add 35 level 8 emblems",
           "presetButtonLabel": "+ Nạp Full 35 Ấn ký Lv.8"
         }
       ]
     },
     {
       "id": "mons_progress",
+      "titleEn": "Chests & progress",
       "title": "Rương & Tiến độ",
       "fields": [
         {
           "type": "number_stepper",
           "id": "monster_chest_total",
+          "labelEn": "Total monster chests opened",
           "label": "Tổng số rương quái đã mở (monsterChestOpenTimesTotal)",
           "jsonPath": "$.monsterChestOpenTimesTotal",
           "min": 0,
@@ -54,6 +63,7 @@
         {
           "type": "number_stepper",
           "id": "max_clear_level",
+          "labelEn": "Highest stage cleared",
           "label": "Màn cao nhất đã vượt (maxClearLevel)",
           "jsonPath": "$.maxClearLevel",
           "min": 0,

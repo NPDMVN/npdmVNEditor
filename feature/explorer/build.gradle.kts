@@ -29,6 +29,7 @@ android {
 }
 
 dependencies {
+    testImplementation(libs.junit)
     implementation(project(":core:model"))
     implementation(project(":core:native-bridge"))
     implementation(project(":core:shell"))

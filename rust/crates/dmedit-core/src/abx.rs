@@ -740,6 +740,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reject_bad_headers_truncated_tags_and_length_overflow() {
+        for bytes in [b"".as_slice(), b"ABX", b"ABC\0", b"ABX\0\x32\xff"] {
+            assert!(parse_abx(bytes).is_err());
+        }
+        assert!(write_utf(&mut Vec::new(), &"x".repeat(65536)).is_err());
+    }
+
+    #[test]
     fn abx_ssaid_round_trip_verified() {
         let doc = AbxDocument {
             events: vec![

@@ -129,28 +129,58 @@ fn cmd_atomic_write(
     if let Some(parent) = dst_path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("mkdir failed: {e}"))?;
     }
-    let tmp_path = format!("{dst}.dmedit.tmp");
-    fs::copy(src, &tmp_path).map_err(|e| format!("copy failed: {e}"))?;
-    fs::rename(&tmp_path, dst_path).map_err(|e| format!("atomic rename failed: {e}"))?;
-
+    let tmp_path = format!("{dst}.dmedit.{}.tmp", std::process::id());
+    let mut input = fs::File::open(src).map_err(|e| format!("source: {e}"))?;
+    let mut options = fs::OpenOptions::new();
+    options.create_new(true).write(true);
     #[cfg(unix)]
     {
-        use std::ffi::CString;
-        let mode = u32::from_str_radix(mode_octal, 8).unwrap_or(0o660);
-        let uid = uid_str.parse::<u32>().unwrap_or(0);
-        let gid = gid_str.parse::<u32>().unwrap_or(0);
-        let c_dst = CString::new(dst).map_err(|e| e.to_string())?;
-        unsafe {
-            libc::chmod(c_dst.as_ptr(), mode as libc::mode_t);
-            if uid > 0 || gid > 0 {
-                libc::chown(c_dst.as_ptr(), uid, gid);
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut tmp = options.open(&tmp_path).map_err(|e| format!("stage: {e}"))?;
+    let result = (|| -> std::io::Result<()> {
+        std::io::copy(&mut input, &mut tmp)?;
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            use std::os::unix::fs::PermissionsExt;
+            let invalid = |_| std::io::Error::from(std::io::ErrorKind::InvalidInput);
+            let mode = u32::from_str_radix(mode_octal, 8).map_err(invalid)?;
+            let uid = uid_str.parse::<u32>().map_err(invalid)?;
+            let gid = gid_str.parse::<u32>().map_err(invalid)?;
+            // Apply ownership before mode, as chown can clear permission bits.
+            if unsafe { libc::fchown(tmp.as_raw_fd(), uid, gid) } != 0 {
+                return Err(std::io::Error::last_os_error());
             }
+            tmp.set_permissions(fs::Permissions::from_mode(mode))?;
         }
-    }
-    #[cfg(not(unix))]
-    {
+        #[cfg(not(unix))]
         let _ = (mode_octal, uid_str, gid_str);
+        tmp.sync_all()?;
+        drop(tmp);
+        fs::rename(&tmp_path, dst_path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp_path);
     }
+    result.map_err(|e| format!("atomic write failed: {e}"))
+}
 
-    Ok(())
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_source_does_not_replace_destination() {
+        let dir = env::temp_dir().join(format!("dmedit-write-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let dst = dir.join("save");
+        fs::write(&dst, b"original").unwrap();
+        assert!(cmd_atomic_write(dir.join("missing").to_str().unwrap(), dst.to_str().unwrap(),
+            "660", "0", "0").is_err());
+        assert_eq!(fs::read(&dst).unwrap(), b"original");
+        fs::remove_file(dst).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
 }

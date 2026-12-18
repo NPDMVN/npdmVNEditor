@@ -36,8 +36,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -59,8 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +68,7 @@ import com.dmedit.core.model.SaveFileEntry
 import com.dmedit.core.shell.AppLanguage
 import com.dmedit.core.shell.AppLocaleHolder
 import com.dmedit.core.shell.bi
+import com.dmedit.core.shell.gameEditionLabel
 import java.util.Locale
 
 @Composable
@@ -80,7 +78,6 @@ fun ExplorerScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lang by AppLocaleHolder.language.collectAsStateWithLifecycle()
-    var showProfileMenu by remember { mutableStateOf(false) }
     var showPackagePicker by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<SaveFileEntry?>(null) }
     var deleteTarget by remember { mutableStateOf<SaveFileEntry?>(null) }
@@ -96,121 +93,24 @@ fun ExplorerScreen(
             .distinct()
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-        // Responsive Header: 1 row on wide screens, 2 clean rows on compact portrait phones
-        if (isCompactWidth) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    AssistChip(
-                        onClick = { showProfileMenu = true },
-                        label = {
-                            Text(
-                                text = state.activeBundle?.profile?.displayName ?: bi("Chọn Game Profile", "Select Game Profile", lang),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        leadingIcon = { Icon(Icons.Default.SportsEsports, contentDescription = null) }
-                    )
-                    DropdownMenu(
-                        expanded = showProfileMenu,
-                        onDismissRequest = { showProfileMenu = false }
-                    ) {
-                        state.profiles.forEach { bundle ->
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Text(bundle.profile.displayName)
-                                        Text(
-                                            text = bundle.profile.packages.firstOrNull() ?: bi("Đa game Unity", "Multi-Unity Game", lang),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    showProfileMenu = false
-                                    viewModel.selectProfile(bundle)
-                                }
-                            )
-                        }
-                    }
-                }
-                IconButton(onClick = { viewModel.refreshAll(forceReprobe = true) }) {
-                    Icon(Icons.Default.Refresh, contentDescription = bi("Làm mới", "Refresh", lang))
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        if (config.screenHeightDp >= 520) {
+            Text(bi("Tệp dữ liệu", "Save files", lang), style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(vertical = 8.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = viewModel::updateSearchQuery,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 singleLine = true,
-                placeholder = { Text(bi("Tìm tệp save...", "Search save files...", lang)) },
+                placeholder = { Text(bi("Tìm tệp Soul Knight…", "Search Soul Knight files…", lang)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
             )
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box {
-                    AssistChip(
-                        onClick = { showProfileMenu = true },
-                        label = {
-                            Text(
-                                text = state.activeBundle?.profile?.displayName ?: bi("Chọn Game Profile", "Select Game Profile", lang),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        leadingIcon = { Icon(Icons.Default.SportsEsports, contentDescription = null) }
-                    )
-                    DropdownMenu(
-                        expanded = showProfileMenu,
-                        onDismissRequest = { showProfileMenu = false }
-                    ) {
-                        state.profiles.forEach { bundle ->
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Text(bundle.profile.displayName)
-                                        Text(
-                                            text = bundle.profile.packages.firstOrNull() ?: bi("Đa game Unity", "Multi-Unity Game", lang),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    showProfileMenu = false
-                                    viewModel.selectProfile(bundle)
-                                }
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = state.searchQuery,
-                    onValueChange = viewModel::updateSearchQuery,
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    placeholder = { Text(bi("Tìm tệp save...", "Search save files...", lang)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
-                )
-
-                IconButton(onClick = { viewModel.refreshAll(forceReprobe = true) }) {
-                    Icon(Icons.Default.Refresh, contentDescription = bi("Làm mới", "Refresh", lang))
-                }
+            IconButton(onClick = { viewModel.refreshAll(forceReprobe = true) }) {
+                Icon(Icons.Default.Refresh, contentDescription = bi("Làm mới", "Refresh", lang))
             }
         }
-
         Spacer(modifier = Modifier.height(8.dp))
 
         // Quick Path Chips (Optimized for LDPlayer workflow)
@@ -219,22 +119,25 @@ fun ExplorerScreen(
                 FilterChip(
                     selected = state.filterGameFiles,
                     onClick = viewModel::toggleFilterGameFiles,
-                    label = { Text(bi("Lọc file game", "Game Files Only", lang)) },
+                    label = { Text(bi("Chỉ tệp game", "Game Files Only", lang)) },
                     leadingIcon = { Icon(Icons.Default.FilterList, contentDescription = null) }
                 )
             }
-            item {
-                AssistChip(
-                    onClick = { showPackagePicker = true },
-                    label = {
-                        Text(
-                            text = state.activePackage.ifBlank { bi("Chọn gói game", "Select Package", lang) },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Default.SportsEsports, contentDescription = null) }
-                )
+            if (state.uid.isNotBlank()) item(key = "uid", contentType = "chip") {
+                FilterChip(selected = state.onlyUid, onClick = viewModel::toggleUid, label = { Text("UID ${state.uid}") })
+            }
+            if (state.installedPackages.size > 1) item(key = "package", contentType = "chip") {
+                Box {
+                    AssistChip(onClick = { showPackagePicker = true }, label = { Text(gameEditionLabel(state.activePackage, lang)) })
+                    DropdownMenu(expanded = showPackagePicker, onDismissRequest = { showPackagePicker = false }) {
+                        state.installedPackages.forEach { pkg ->
+                            DropdownMenuItem(text = { Text(gameEditionLabel(pkg, lang)) }, onClick = {
+                                showPackagePicker = false
+                                viewModel.selectPackage(pkg)
+                            })
+                        }
+                    }
+                }
             }
             item {
                 AssistChip(
@@ -261,48 +164,13 @@ fun ExplorerScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Root / Emulator Diagnostic Banner when Root is missing
-        if (!state.rootInfo.hasRoot) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = state.rootInfo.diagnosticMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                }
-            }
-        }
-
-        // Current Path Breadcrumb with Vibrant Violet-Cyan Accent Bar
+        // Current directory
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF9333EA), Color(0xFF6366F1), Color(0xFF06B6D4))
-                            )
-                        )
-                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -310,7 +178,7 @@ fun ExplorerScreen(
                     IconButton(onClick = viewModel::navigateUp) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            tint = Color(0xFF9333EA),
+                            tint = MaterialTheme.colorScheme.primary,
                             contentDescription = bi("Thư mục cha", "Parent folder", lang)
                         )
                     }
@@ -335,7 +203,7 @@ fun ExplorerScreen(
             }
         }
 
-        state.errorMessage?.let { err ->
+        state.errorMessage?.takeUnless { !state.rootInfo.hasRoot && (it == state.rootInfo.diagnosticMessage || it.contains("Root shell")) }?.let { err ->
             Text(
                 text = err,
                 color = MaterialTheme.colorScheme.error,
@@ -362,16 +230,28 @@ fun ExplorerScreen(
                 }
             }
             state.visibleEntries.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = bi("Không có tệp nào phù hợp trong thư mục này.", "No matching files in this directory.", lang),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center) {
+                    val restricted = !state.rootInfo.hasRoot
+                    if (config.screenHeightDp > 540) {
+                        Box(Modifier.size(68.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Folder, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.primary)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    Text(if (restricted) bi("Chưa có quyền Root", "No root access", lang)
+                        else bi("Không tìm thấy tệp", "No files found", lang), style = MaterialTheme.typography.titleMedium)
+                    Text(if (restricted) bi("Cấp quyền Root rồi nhấn làm mới để đọc tệp game.",
+                        "Grant root access, then refresh to read your game files.", lang)
+                        else bi("Thử đổi bộ lọc hoặc chọn thư mục khác.", "Try another folder or change the filters.", lang),
+                        textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             else -> {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(state.visibleEntries, key = { it.fullPath }) { entry ->
+                    items(state.visibleEntries, key = { it.fullPath }, contentType = { "file" }) { entry ->
                         val isDefaultShadowShard = detectedUidList.isNotEmpty() &&
                             !entry.stat.isDirectory &&
                             isDefaultNoUidSoulKnightShard(entry.name)
@@ -477,46 +357,6 @@ fun ExplorerScreen(
         )
     }
 
-    if (showPackagePicker) {
-        var pkgFilter by remember { mutableStateOf("") }
-        val filteredPkgs = remember(state.installedPackages, pkgFilter) {
-            state.installedPackages.filter { pkgFilter.isBlank() || it.contains(pkgFilter, ignoreCase = true) }
-        }
-        AlertDialog(
-            onDismissRequest = { showPackagePicker = false },
-            title = { Text(bi("Chọn gói game đã cài trên giả lập", "Select Installed Package", lang)) },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = pkgFilter,
-                        onValueChange = { pkgFilter = it },
-                        singleLine = true,
-                        placeholder = { Text(bi("Tìm package (VD: chillyroom, unity...)...", "Filter packages (e.g. chillyroom, unity)...", lang)) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    val maxPkgHeight = (LocalConfiguration.current.screenHeightDp * 0.40f).dp.coerceIn(110.dp, 240.dp)
-                    LazyColumn(modifier = Modifier.heightIn(max = maxPkgHeight)) {
-                        items(filteredPkgs, key = { it }) { pkg ->
-                            ListItem(
-                                modifier = Modifier.clickable {
-                                    state.activeBundle?.let { bundle ->
-                                        viewModel.selectProfile(bundle, packageOverride = pkg)
-                                    }
-                                    showPackagePicker = false
-                                },
-                                headlineContent = { Text(pkg, style = MaterialTheme.typography.bodySmall) }
-                            )
-                            HorizontalDivider()
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showPackagePicker = false }) { Text(bi("Đóng", "Close", lang)) }
-            }
-        )
-    }
 }
 
 @Composable
@@ -531,11 +371,11 @@ private fun FileEntryRow(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val iconAccent = when {
-        entry.stat.isDirectory -> Color(0xFFF59E0B)
-        isDefaultShadowShard -> Color(0xFFF43F5E)
-        entry.codecId != "plain" -> Color(0xFF06B6D4)
-        entry.format.name == "XML" || entry.format.name == "JSON" -> Color(0xFFA855F7)
-        else -> Color(0xFF10B981)
+        entry.stat.isDirectory -> MaterialTheme.colorScheme.tertiary
+        isDefaultShadowShard -> MaterialTheme.colorScheme.error
+        entry.codecId != "plain" -> MaterialTheme.colorScheme.secondary
+        entry.format.name == "XML" || entry.format.name == "JSON" -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.secondary
     }
 
     ListItem(
@@ -571,7 +411,7 @@ private fun FileEntryRow(
             )
         },
         supportingContent = {
-            val meta = buildString {
+            val meta = remember(entry, lang, isDefaultShadowShard) { buildString {
                 if (isDefaultShadowShard) {
                     append(bi("DATA MẶC ĐỊNH (không UID — tránh sửa!) • ", "DEFAULT DATA (no UID — avoid editing!) • ", lang))
                 }
@@ -585,7 +425,7 @@ private fun FileEntryRow(
                     if (entry.visualSchemaPath != null) append(" • Visual Form")
                 }
                 append(" • ${entry.stat.modeOctal}")
-            }
+            } }
             Text(
                 text = meta,
                 style = MaterialTheme.typography.bodySmall,
@@ -617,7 +457,7 @@ private fun FileEntryRow(
 private val UID_SHARD_REGEX =
     Regex("^[a-z0-9_]+_([0-9]+|[0-9a-z][0-9a-z-]{5,63})_\\.data(?:\\.(?:new|rij))?$", RegexOption.IGNORE_CASE)
 
-private fun extractUidFromShardName(fileName: String): String? {
+internal fun extractUidFromShardName(fileName: String): String? {
     val uid = UID_SHARD_REGEX.matchEntire(fileName)?.groupValues?.getOrNull(1) ?: return null
     if (uid.equals("LOCAL", ignoreCase = true) || uid.none { it.isDigit() }) return null
     return uid

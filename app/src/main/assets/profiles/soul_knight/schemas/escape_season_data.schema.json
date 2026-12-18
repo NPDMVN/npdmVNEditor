@@ -1,29 +1,34 @@
 {
   "schemaVersion": 2,
   "id": "sk_escape_season_data",
+  "titleEn": "Soul Knight — Escape season (escape_season_data)",
   "title": "Soul Knight — Mùa giải Đảo Điên / Escape (escape_season_data)",
+  "descriptionEn": "Edit Iron Money and storage, unlock 6 maps, 4 beacons, 41 heroes, 2 NPCs, 22 upgrades and 83 crafting blueprints in 8.8.1.",
   "description": "Chỉnh Tiền Sắt, sức chứa Túi/Kho/Két, mở khóa 6 bản đồ, 4 trụ, 41 tướng, 2 NPC, 22 nâng cấp và 83 bản vẽ chế tạo Đảo Điên (chuẩn 8.8.1).",
   "catalogRef": "catalogs/items_vi_en.json",
   "presetRef": "presets/full_resources_80810.json",
   "sections": [
     {
       "id": "escape_currency",
+      "titleEn": "Currency & progress",
       "title": "Tiền & Tiến trình",
       "fields": [
         {
           "type": "number_stepper",
           "id": "escape_money",
+          "labelEn": "Iron Money (money)",
           "label": "Tiền Sắt hiện có (money)",
           "jsonPath": "$.money",
           "min": 0,
           "max": 99999999,
-          "safeMax": 9999999,
+          "safeMax": 1000000,
           "step": 10000,
           "quickAddPresets": [10000, 100000, 1000000]
         },
         {
           "type": "number_stepper",
           "id": "escape_total_money",
+          "labelEn": "Total Iron Money earned (totalIronMoneyEarned)",
           "label": "Tổng Tiền Sắt tích lũy (totalIronMoneyEarned)",
           "jsonPath": "$.totalIronMoneyEarned",
           "min": 0,
@@ -35,6 +40,7 @@
         {
           "type": "number_stepper",
           "id": "escape_gold_cup",
+          "labelEn": "Gold Cup reward level",
           "label": "Cấp thưởng Cúp Vàng (escapeGoldCupClaimedRewardLevel)",
           "jsonPath": "$.escapeGoldCupClaimedRewardLevel",
           "min": 0,
@@ -46,6 +52,7 @@
         {
           "type": "boolean_switch",
           "id": "escape_tutorial_done",
+          "labelEn": "Escape tutorial completed",
           "label": "Đã hoàn thành hướng dẫn Đảo Điên (hasEscapedTutorial)",
           "jsonPath": "$.hasEscapedTutorial"
         }
@@ -53,11 +60,13 @@
     },
     {
       "id": "escape_storage",
+      "titleEn": "Bag & storage",
       "title": "Sức chứa Túi & Kho",
       "fields": [
         {
           "type": "number_stepper",
           "id": "bag_slots",
+          "labelEn": "Bag slots (up to 70)",
           "label": "Số ô Túi đồ (playerBag.slotCount — chuẩn max 70)",
           "jsonPath": "$.playerBag.slotCount",
           "min": 10,
@@ -69,6 +78,7 @@
         {
           "type": "number_stepper",
           "id": "warehouse_slots",
+          "labelEn": "Warehouse slots (320 at level 9)",
           "label": "Số ô Kho chứa (warehouse.slotCount — chuẩn Lv.9 = 320)",
           "jsonPath": "$.warehouse.slotCount",
           "min": 20,
@@ -80,6 +90,7 @@
         {
           "type": "number_stepper",
           "id": "safe_slots",
+          "labelEn": "Safe slots (up to 2)",
           "label": "Số ô Két an toàn (safeSlots.slotCount — chuẩn max 2)",
           "jsonPath": "$.safeSlots.slotCount",
           "min": 1,
@@ -91,6 +102,7 @@
         {
           "type": "number_stepper",
           "id": "talisman_slots",
+          "labelEn": "Talisman slots (up to 4)",
           "label": "Số ô Bùa (talismanSlots.slotCount — chuẩn max 4)",
           "jsonPath": "$.talismanSlots.slotCount",
           "min": 1,
@@ -103,88 +115,113 @@
     },
     {
       "id": "escape_unlocks",
+      "titleEn": "Escape unlocks (8.8.1)",
       "title": "Mở khóa Đảo Điên (8.8.1)",
       "fields": [
         {
           "type": "preset_action",
           "id": "escape_scenes_full",
+          "labelEn": "Unlock 6 Escape maps",
           "label": "Mở khóa 6 Bản đồ Đảo Điên (visitedEscapeSceneNames)",
           "jsonPath": "$.visitedEscapeSceneNames",
+          "descriptionEn": "Includes Scene_Escape_1 through Scene_Escape_6.",
           "description": "Mở toàn bộ Scene_Escape_1 đến Scene_Escape_6.",
           "presetKey": "escape_scenes_all",
           "overwriteExisting": false,
+          "buttonLabelEn": "Unlock all 6 maps",
           "buttonLabel": "Mở Full 6 Bản đồ"
         },
         {
           "type": "preset_action",
           "id": "escape_beacons_full",
+          "labelEn": "Activate 4 teleport beacons",
           "label": "Kích hoạt 4 Trụ dịch chuyển (activatedBeacons)",
           "jsonPath": "$.activatedBeacons",
+          "descriptionEn": "Unlock Scene1_0, Scene2_0, Scene3_0 and Scene3_1.",
           "description": "Mở Scene1_0, Scene2_0, Scene3_0 và Scene3_1.",
           "presetKey": "escape_beacons_all",
           "overwriteExisting": false,
+          "buttonLabelEn": "Activate all 4 beacons",
           "buttonLabel": "Mở Full 4 Trụ dịch chuyển"
         },
         {
           "type": "preset_action",
           "id": "escape_heroes_full",
+          "labelEn": "Unlock 41 Escape heroes",
           "label": "Mở khóa 41 Tướng Đảo Điên (unlockedHeroes)",
           "jsonPath": "$.unlockedHeroes",
+          "descriptionEn": "Unlock all rescue heroes with IDs 1 through 41.",
           "description": "Mở toàn bộ 41 tướng giải cứu (ID 1..41).",
           "presetKey": "escape_heroes_all",
           "overwriteExisting": false,
+          "buttonLabelEn": "Unlock all 41 heroes",
           "buttonLabel": "Mở Full 41 Tướng"
         },
         {
           "type": "preset_action",
           "id": "escape_rescued_heroes_full",
+          "labelEn": "Mark 41 heroes as rescued",
           "label": "Đánh dấu đã giải cứu 41 Tướng (rescuedHeroes)",
           "jsonPath": "$.rescuedHeroes",
+          "descriptionEn": "Match rescuedHeroes to the 41 entries in unlockedHeroes.",
           "description": "Đồng bộ danh sách 41 tướng đã giải cứu (ID 1..41) khớp với unlockedHeroes.",
           "presetKey": "escape_heroes_all",
           "overwriteExisting": false,
+          "buttonLabelEn": "Sync rescued heroes",
           "buttonLabel": "Đồng bộ 41 Tướng giải cứu"
         },
         {
           "type": "preset_action",
           "id": "escape_npcs_full",
+          "labelEn": "Rescue 2 base NPCs",
           "label": "Giải cứu 2 NPC Căn cứ (rescuedNpcIds)",
           "jsonPath": "$.rescuedNpcIds",
+          "descriptionEn": "Includes the Explorer and the Trainer.",
           "description": "Gồm Nhà thám hiểm (esc_npc_explorer) và Huấn luyện viên (esc_npc_trainer).",
           "presetKey": "escape_npcs_all",
           "overwriteExisting": false,
+          "buttonLabelEn": "Rescue both NPCs",
           "buttonLabel": "Mở 2 NPC Căn cứ"
         },
         {
           "type": "preset_action",
           "id": "escape_buildings_full",
+          "labelEn": "Upgrade all 7 base buildings",
           "label": "Nâng cấp Max 7 Công trình Căn cứ (buildings)",
           "jsonPath": "$.buildings",
+          "descriptionEn": "Tent, Researcher and Beacon Teleporter reach level 1, Kitchen 3, Medical 5, Workshop 6 and Warehouse 9.",
           "description": "Nâng tối đa Tent (1), Researcher (1), BeaconTeleporter (1), Kitchen (3), Medical (5), Workshop (6), Warehouse (9).",
           "presetKey": "escape_buildings_max",
           "dedupeKey": "buildingName",
           "overwriteExisting": true,
+          "buttonLabelEn": "Max out all 7 buildings",
           "buttonLabel": "Max 7 Công trình Căn cứ"
         },
         {
           "type": "preset_action",
           "id": "escape_upgrades_full",
+          "labelEn": "Complete 22 base upgrades",
           "label": "Hoàn thành 22 Nâng cấp Căn cứ (upgradeBlueprints)",
           "jsonPath": "$.upgradeBlueprints",
+          "descriptionEn": "Finish all upgrades to storage, health, dodging and talisman slots.",
           "description": "Đánh dấu hoàn thành toàn bộ 22 bản nâng cấp túi, máu, né tránh & ô bùa.",
           "presetKey": "escape_upgrade_blueprints_all",
           "dedupeKey": "id",
           "overwriteExisting": true,
+          "buttonLabelEn": "Complete all 22 upgrades",
           "buttonLabel": "Mở Full 22 Nâng cấp"
         },
         {
           "type": "preset_action",
           "id": "escape_craft_blueprints_full",
+          "labelEn": "Unlock 83 workshop blueprints",
           "label": "Mở khóa 83 Bản vẽ chế tạo Workshop (unlockedCraftBlueprintIds)",
           "jsonPath": "$.unlockedCraftBlueprintIds",
+          "descriptionEn": "Covers armor, backpacks, food and weapons in Escape.",
           "description": "Mở riêng toàn bộ 83 bản vẽ chế tạo giáp, ba lô, thực phẩm & vũ khí Đảo Điên.",
           "presetKey": "escape_craft_blueprints_all",
           "overwriteExisting": false,
+          "buttonLabelEn": "Unlock all 83 blueprints",
           "buttonLabel": "Mở Full 83 Bản vẽ chế tạo"
         }
       ]

@@ -1,6 +1,11 @@
 package com.dmedit.feature.editor
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -71,6 +77,7 @@ fun VisualFormEditorPane(
     catalog: ItemCatalog?,
     isModernFormat: Boolean,
     availablePresetKeys: Set<String>,
+    onNumber: (String, String?, JsonElement) -> Unit,
     onPatchField: (jsonPath: String, newValue: JsonElement) -> Unit,
     onPatchMapEntry: (mapPath: String, key: String, newValue: JsonElement) -> Unit,
     onBatchMap: (mapPath: String, newValue: JsonElement) -> Unit,
@@ -106,7 +113,7 @@ fun VisualFormEditorPane(
         return
     }
 
-    val firstMatchingSection = remember(jsonRoot, schema) {
+    val firstMatchingSection = remember(schema?.id) {
         schema?.sections?.firstOrNull { sec ->
             sec.fields.any { f ->
                 f is SchemaField.PresetAction || JsonTreeReader.read(jsonRoot, f.jsonPath) != null
@@ -114,7 +121,7 @@ fun VisualFormEditorPane(
         } ?: schema?.sections?.firstOrNull()
     }
 
-    var selectedSectionId by remember(schema?.id, firstMatchingSection?.id) {
+    var selectedSectionId by androidx.compose.runtime.saveable.rememberSaveable(schema?.id, firstMatchingSection?.id) {
         mutableStateOf(firstMatchingSection?.id ?: "__auto_all__")
     }
 
@@ -145,6 +152,7 @@ fun VisualFormEditorPane(
                 jsonRoot = jsonRoot,
                 catalog = catalog,
                 lang = lang,
+                onNumber = onNumber,
                 onPatchField = onPatchField,
                 onPatchMapEntry = onPatchMapEntry,
                 onBatchMap = onBatchMap,
@@ -159,6 +167,7 @@ fun VisualFormEditorPane(
                 lang = lang,
                 isModernFormat = isModernFormat,
                 availablePresetKeys = availablePresetKeys,
+                onNumber = onNumber,
                 onPatchField = onPatchField,
                 onPatchMapEntry = onPatchMapEntry,
                 onBatchMap = onBatchMap,
@@ -180,65 +189,27 @@ private fun SchemaSectionFieldsList(
     lang: AppLanguage,
     isModernFormat: Boolean,
     availablePresetKeys: Set<String>,
+    onNumber: (String, String?, JsonElement) -> Unit,
     onPatchField: (String, JsonElement) -> Unit,
     onPatchMapEntry: (String, String, JsonElement) -> Unit,
     onBatchMap: (String, JsonElement) -> Unit,
     onBatchNestedPairs: (String, String?, String, JsonElement) -> Unit,
     onApplyPresetMerge: (String, String, String?, String?, Boolean, String) -> Unit
 ) {
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        items(activeSection.fields, key = { it.id }) { field ->
+    val sections = mutableListOf<LazyListScope.() -> Unit>()
+    for (field in activeSection.fields) {
+        sections += androidx.compose.runtime.key(activeSection.id, field.id) {
             when (field) {
-                is SchemaField.NumberStepper -> NumberStepperCard(
-                    field = field,
-                    existsInDoc = JsonTreeReader.read(jsonRoot, field.jsonPath) != null,
-                    current = JsonTreeReader.asLong(JsonTreeReader.read(jsonRoot, field.jsonPath)) ?: 0L,
-                    lang = lang,
-                    onValueChange = { v -> onPatchField(field.jsonPath, JsonPrimitive(v)) }
-                )
-                is SchemaField.BooleanSwitch -> BooleanSwitchCard(
-                    field = field,
-                    checked = JsonTreeReader.asBoolean(
-                        JsonTreeReader.read(jsonRoot, field.jsonPath),
-                        field.trueIntValue
-                    ) ?: false,
-                    onCheckedChange = { checked ->
-                        val value = if (field.trueIntValue != null && field.falseIntValue != null) {
-                            JsonPrimitive(if (checked) field.trueIntValue!! else field.falseIntValue!!)
-                        } else {
-                            JsonPrimitive(checked)
-                        }
-                        onPatchField(field.jsonPath, value)
-                    }
-                )
-                is SchemaField.StringInput -> StringInputCard(
-                    field = field,
-                    value = (JsonTreeReader.read(jsonRoot, field.jsonPath) as? JsonPrimitive)?.content.orEmpty(),
-                    onValueChange = { onPatchField(field.jsonPath, JsonPrimitive(it)) }
-                )
-                is SchemaField.EnumSelect -> EnumSelectCard(
-                    field = field,
-                    currentRaw = (JsonTreeReader.read(jsonRoot, field.jsonPath) as? JsonPrimitive)?.content.orEmpty(),
-                    lang = lang,
-                    onSelect = { opt ->
-                        val prim = if (opt.isNumeric) {
-                            opt.value.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(opt.value)
-                        } else {
-                            JsonPrimitive(opt.value)
-                        }
-                        onPatchField(field.jsonPath, prim)
-                    }
-                )
                 is SchemaField.InventoryGrid -> InventoryGridCard(
                     field = field,
-                    entries = JsonTreeReader.readObjectMap(jsonRoot, field.jsonPath),
+                    entries = JsonTreeReader.readObjectMap(jsonRoot, field.jsonPath).let {
+                        if (field.jsonPath == "$.materials") it.withoutFishChips() else it
+                    },
                     catalog = catalog,
                     lang = lang,
                     isModernFormat = isModernFormat,
                     hasPreset = field.presetKey != null && field.presetKey in availablePresetKeys,
+                    onNumber = onNumber,
                     onUpdateEntry = { k, v -> onPatchMapEntry(field.jsonPath, k, v) },
                     onBatchSet = { batchJson -> onBatchMap(field.jsonPath, batchJson) },
                     onApplyPreset = {
@@ -254,22 +225,6 @@ private fun SchemaSectionFieldsList(
                             null,
                             overwrite,
                             field.presetButtonLabel
-                        )
-                    }
-                )
-                is SchemaField.PresetAction -> PresetActionCard(
-                    field = field,
-                    currentNode = JsonTreeReader.read(jsonRoot, field.jsonPath),
-                    enabled = field.presetKey in availablePresetKeys,
-                    lang = lang,
-                    onApply = {
-                        onApplyPresetMerge(
-                            field.jsonPath,
-                            field.presetKey,
-                            field.legacyPresetKey,
-                            field.dedupeKey,
-                            field.overwriteExisting,
-                            field.buttonLabel
                         )
                     }
                 )
@@ -301,9 +256,91 @@ private fun SchemaSectionFieldsList(
                         onBatchNestedPairs(field.jsonPath, null, field.valueField, newVal)
                     }
                 )
+                else -> {
+                    val row: LazyListScope.() -> Unit = {
+                        item(key = field.id, contentType = field::class) {
+                            when (field) {
+                                is SchemaField.NumberStepper -> NumberStepperCard(
+                                    field = field,
+                                    existsInDoc = JsonTreeReader.read(jsonRoot, field.jsonPath) != null,
+                                    current = JsonTreeReader.asLong(JsonTreeReader.read(jsonRoot, field.jsonPath)) ?: 0L,
+                                    lang = lang,
+                                    onNumber = { v -> onNumber(field.jsonPath, null, JsonPrimitive(v)) },
+                                    onValueChange = { v -> onPatchField(field.jsonPath, JsonPrimitive(v)) }
+                                )
+                                is SchemaField.BooleanSwitch -> BooleanSwitchCard(
+                                    field = field,
+                                    checked = JsonTreeReader.asBoolean(
+                                        JsonTreeReader.read(jsonRoot, field.jsonPath),
+                                        field.trueIntValue
+                                    ) ?: false,
+                                    onCheckedChange = { checked ->
+                                        val value = if (field.trueIntValue != null && field.falseIntValue != null) {
+                                            JsonPrimitive(if (checked) field.trueIntValue!! else field.falseIntValue!!)
+                                        } else {
+                                            JsonPrimitive(checked)
+                                        }
+                                        onPatchField(field.jsonPath, value)
+                                    }
+                                )
+                                is SchemaField.StringInput -> StringInputCard(
+                                    field = field,
+                                    value = (JsonTreeReader.read(jsonRoot, field.jsonPath) as? JsonPrimitive)?.content.orEmpty(),
+                                    onValueChange = { onPatchField(field.jsonPath, JsonPrimitive(it)) }
+                                )
+                                is SchemaField.EnumSelect -> EnumSelectCard(
+                                    field = field,
+                                    currentRaw = (JsonTreeReader.read(jsonRoot, field.jsonPath) as? JsonPrimitive)?.content.orEmpty(),
+                                    lang = lang,
+                                    onSelect = { opt ->
+                                        val prim = if (opt.isNumeric) {
+                                            opt.value.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(opt.value)
+                                        } else {
+                                            JsonPrimitive(opt.value)
+                                        }
+                                        onPatchField(field.jsonPath, prim)
+                                    }
+                                )
+                                is SchemaField.PresetAction -> PresetActionCard(
+                                    field = field,
+                                    currentNode = JsonTreeReader.read(jsonRoot, field.jsonPath),
+                                    enabled = field.presetKey in availablePresetKeys,
+                                    lang = lang,
+                                    onApply = {
+                                        onApplyPresetMerge(
+                                            field.jsonPath,
+                                            field.presetKey,
+                                            field.legacyPresetKey,
+                                            field.dedupeKey,
+                                            field.overwriteExisting,
+                                            field.buttonLabel
+                                        )
+                                    }
+                                )
+                                else -> Unit
+                            }
+                        }
+                    }
+                    row
+                }
             }
         }
     }
+    androidx.compose.runtime.key(activeSection.id) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
+            sections.forEach { rows -> rows() }
+        }
+    }
+}
+
+@Composable
+private fun debouncedSearch(text: String): String {
+    var filter by remember { mutableStateOf(text) }
+    androidx.compose.runtime.LaunchedEffect(text) {
+        if (text.isNotEmpty()) kotlinx.coroutines.delay(150)
+        filter = text.trim()
+    }
+    return filter
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -316,8 +353,9 @@ private fun NestedPairListCard(
     onToggleSingle: (groupKey: String, index: Int, unlocked: Boolean) -> Unit,
     onUnlockGroup: (groupKey: String) -> Unit,
     onUnlockAll: () -> Unit
-) {
-    var query by remember { mutableStateOf("") }
+): LazyListScope.() -> Unit {
+    var input by remember { mutableStateOf("") }
+    val query = debouncedSearch(input)
     var expandedGroups by remember { mutableStateOf(setOf<String>()) }
 
     val parsedGroups = remember(groupsMap, field) {
@@ -353,71 +391,75 @@ private fun NestedPairListCard(
         }
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = bi(
-                            "${field.label} (${parsedGroups.size} tướng • Đã mở $unlockedCount/$totalCount)",
-                            "${field.label} (${parsedGroups.size} heroes • Unlocked $unlockedCount/$totalCount)",
-                            lang
-                        ),
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    if (field.description.isNotBlank()) {
+    return {
+        item(key = field.id, contentType = "pair-header") {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = bi(
+                                    "${field.label} (${parsedGroups.size} tướng • Đã mở $unlockedCount/$totalCount)",
+                                    "${field.label} (${parsedGroups.size} heroes • Unlocked $unlockedCount/$totalCount)",
+                                    lang
+                                ),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            if (field.description.isNotBlank()) {
+                                Text(
+                                    text = field.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = onUnlockAll,
+                            enabled = totalCount > 0 && unlockedCount < totalCount
+                        ) {
+                            Icon(Icons.Default.LockOpen, contentDescription = null)
+                            Text(bi(" Mở khóa tất cả", " Unlock All", lang))
+                        }
+                    }
+
+                    if (totalCount == 0) {
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = field.description,
+                            text = bi(
+                                "Không tìm thấy trường '${field.jsonPath}' trong tệp save hiện tại.",
+                                "Field '${field.jsonPath}' not found in current save file.",
+                                lang
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        return@Column
                     }
-                }
-                Button(
-                    onClick = onUnlockAll,
-                    enabled = totalCount > 0 && unlockedCount < totalCount
-                ) {
-                    Icon(Icons.Default.LockOpen, contentDescription = null)
-                    Text(bi(" Mở khóa tất cả", " Unlock All", lang))
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        singleLine = true,
+                        placeholder = { Text(bi("Tìm tướng (Knight, Rogue, Paladin, Hiệp sĩ...)...", "Search hero (Knight, Rogue, Paladin...)...", lang)) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
-
-            if (totalCount == 0) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = bi(
-                        "Không tìm thấy trường '${field.jsonPath}' trong tệp save hiện tại.",
-                        "Field '${field.jsonPath}' not found in current save file.",
-                        lang
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                return@Column
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text(bi("Tìm tướng (Knight, Rogue, Paladin, Hiệp sĩ...)...", "Search hero (Knight, Rogue, Paladin...)...", lang)) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            filteredGroups.forEach { (heroKey, items) ->
-                val heroUnlocked = items.count { it.third.first }
-                val catItem = catalog?.items?.get(heroKey)
-                val isExpanded = heroKey in expandedGroups || query.isNotBlank()
-
+        }
+        filteredGroups.forEach { (heroKey, pairs) ->
+            val heroUnlocked = pairs.count { it.third.first }
+            val catItem = catalog?.items?.get(heroKey)
+            val isExpanded = heroKey in expandedGroups || query.isNotBlank()
+            item(key = "${field.id}:group:$heroKey", contentType = "hero") {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -427,16 +469,16 @@ private fun NestedPairListCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(catItem?.localizedName(lang) ?: heroKey, style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "$heroKey • ${bi("Đã mở", "Unlocked", lang)} $heroUnlocked/${items.size}",
+                            text = "$heroKey • ${bi("Đã mở", "Unlocked", lang)} $heroUnlocked/${pairs.size}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (heroUnlocked == items.size) {
+                            color = if (heroUnlocked == pairs.size) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
                     }
-                    if (heroUnlocked < items.size) {
+                    if (heroUnlocked < pairs.size) {
                         AssistChip(
                             onClick = { onUnlockGroup(heroKey) },
                             label = { Text(bi("Mở hết", "Unlock", lang)) }
@@ -453,25 +495,23 @@ private fun NestedPairListCard(
                     }
                 }
 
-                if (isExpanded) {
-                    Column(modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 6.dp)) {
-                        items.forEach { (idx, keyName, statusPair) ->
-                            val (unlocked, rawStr) = statusPair
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "${field.itemPrefix}$keyName (Value: $rawStr)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Switch(
-                                    checked = unlocked,
-                                    onCheckedChange = { checked -> onToggleSingle(heroKey, idx, checked) }
-                                )
-                            }
-                        }
+            }
+            if (isExpanded) {
+                items(pairs, key = { "${field.id}:pair:$heroKey:${it.first}" }, contentType = { "pair" }) { (idx, keyName, statusPair) ->
+                    val (unlocked, rawStr) = statusPair
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "${field.itemPrefix}$keyName (Value: $rawStr)",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = unlocked,
+                            onCheckedChange = { checked -> onToggleSingle(heroKey, idx, checked) }
+                        )
                     }
                 }
             }
@@ -486,6 +526,7 @@ private fun NumberStepperCard(
     existsInDoc: Boolean,
     current: Long,
     lang: AppLanguage,
+    onNumber: (Long) -> Unit,
     onValueChange: (Long) -> Unit
 ) {
     var text by remember(current) { mutableStateOf(current.toString()) }
@@ -516,7 +557,7 @@ private fun NumberStepperCard(
                         if (parsed != null) {
                             val clamped = parsed.coerceIn(field.min, field.max)
                             text = if (parsed != clamped) clamped.toString() else cleaned
-                            onValueChange(clamped)
+                            onNumber(clamped)
                         } else {
                             text = cleaned
                         }
@@ -676,13 +717,18 @@ private fun InventoryGridCard(
     lang: AppLanguage,
     isModernFormat: Boolean,
     hasPreset: Boolean,
+    onNumber: (String, String?, JsonElement) -> Unit,
     onUpdateEntry: (String, JsonElement) -> Unit,
     onBatchSet: (JsonElement) -> Unit,
     onApplyPreset: () -> Unit
-) {
-    var query by remember { mutableStateOf("") }
-    var visibleLimit by remember(field.id, query) { mutableStateOf(120) }
+): LazyListScope.() -> Unit {
+    var input by remember { mutableStateOf("") }
+    val query = debouncedSearch(input)
 
+    // Robot is both a hero and a pet. Keep the actual save key unchanged.
+    fun catalogItem(key: String) = catalog?.items?.get(
+        if (field.jsonPath == "$.petUnlock" && key == "Robot") "pet:Robot" else key
+    )
     val usesIntEnum = remember(entries, isModernFormat) {
         val sample = entries.values.firstOrNull() as? JsonPrimitive
         if (sample != null) {
@@ -692,9 +738,9 @@ private fun InventoryGridCard(
         }
     }
 
-    val filtered = remember(entries, query, catalog) {
+    val filtered = remember(entries, query, catalog, field.jsonPath) {
         entries.entries.filter { (key, _) ->
-            val cat = catalog?.items?.get(key)
+            val cat = catalogItem(key)
             query.isBlank() ||
                 key.contains(query, ignoreCase = true) ||
                 (cat?.nameVi?.contains(query, ignoreCase = true) == true) ||
@@ -702,187 +748,186 @@ private fun InventoryGridCard(
         }
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text("${field.label} (${entries.size} ${bi("mục", "items", lang)})", style = MaterialTheme.typography.titleSmall)
+    return {
+        item(key = field.id, contentType = "inventory-header") {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("${field.label} (${entries.size} ${bi("mục", "items", lang)})", style = MaterialTheme.typography.titleSmall)
 
-            if (hasPreset) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Button(onClick = onApplyPreset) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                    Text(" ${field.presetButtonLabel}")
-                }
-            }
-
-            if (entries.isEmpty()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = bi(
-                        "Không có mục nào tại '${field.jsonPath}' trong tệp save hiện tại.",
-                        "No entries at '${field.jsonPath}' in current save file.",
-                        lang
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                return@Column
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text(bi("Tìm theo tên hoặc mã...", "Search by name or key...", lang)) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                when (field.valueType) {
-                    InventoryValueType.BOOL_UNLOCK -> {
-                        Button(onClick = { onBatchSet(JsonPrimitive(true)) }) {
-                            Icon(Icons.Default.LockOpen, contentDescription = null)
-                            Text(bi(" Mở khóa tất cả", " Unlock All", lang))
+                    if (hasPreset) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Button(onClick = onApplyPreset) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                            Text(" ${field.presetButtonLabel}")
                         }
                     }
-                    InventoryValueType.STRING_UNLOCK -> {
-                        Button(onClick = { onBatchSet(JsonPrimitive(field.unlockedStringValue)) }) {
-                            Icon(Icons.Default.LockOpen, contentDescription = null)
-                            Text(bi(" Mở khóa tất cả (${field.unlockedStringValue})", " Unlock All (${field.unlockedStringValue})", lang))
-                        }
+
+                    if (entries.isEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = bi(
+                                "Không có mục nào tại '${field.jsonPath}' trong tệp save hiện tại.",
+                                "No entries at '${field.jsonPath}' in current save file.",
+                                lang
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        return@Column
                     }
-                    InventoryValueType.AUTO_ENUM_UNLOCK -> {
-                        Button(onClick = {
-                            val target = if (usesIntEnum) JsonPrimitive(2) else JsonPrimitive(field.unlockedStringValue)
-                            onBatchSet(target)
-                        }) {
-                            Icon(Icons.Default.LockOpen, contentDescription = null)
-                            Text(
-                                if (usesIntEnum) {
-                                    bi(" Mở khóa tất cả (2)", " Unlock All (2)", lang)
-                                } else {
-                                    bi(" Mở khóa tất cả (${field.unlockedStringValue})", " Unlock All (${field.unlockedStringValue})", lang)
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        singleLine = true,
+                        placeholder = { Text(bi("Tìm theo tên hoặc mã...", "Search by name or key...", lang)) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        when (field.valueType) {
+                            InventoryValueType.BOOL_UNLOCK -> {
+                                Button(onClick = { onBatchSet(JsonPrimitive(true)) }) {
+                                    Icon(Icons.Default.LockOpen, contentDescription = null)
+                                    Text(bi(" Mở khóa tất cả", " Unlock All", lang))
                                 }
-                            )
-                        }
-                    }
-                    else -> {
-                        field.batchSetPresets.forEach { preset ->
-                            AssistChip(
-                                onClick = { onBatchSet(JsonPrimitive(preset)) },
-                                label = { Text(bi("Đặt tất cả = $preset", "Set All = $preset", lang)) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider()
-
-            filtered.take(visibleLimit).forEach { (key, value) ->
-                val catItem = catalog?.items?.get(key)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(catItem?.localizedName(lang) ?: key, style = MaterialTheme.typography.bodyMedium)
-                        if (catItem != null) {
-                            Text(
-                                text = "$key • ${catItem.category}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    when (field.valueType) {
-                        InventoryValueType.BOOL_UNLOCK -> {
-                            val unlocked = JsonTreeReader.asBoolean(value) ?: false
-                            Switch(
-                                checked = unlocked,
-                                onCheckedChange = { onUpdateEntry(key, JsonPrimitive(it)) }
-                            )
-                        }
-                        InventoryValueType.STRING_UNLOCK -> {
-                            val curStr = (value as? JsonPrimitive)?.content.orEmpty()
-                            val unlocked = curStr == field.unlockedStringValue
-                            Switch(
-                                checked = unlocked,
-                                onCheckedChange = { checked ->
-                                    onUpdateEntry(
-                                        key,
-                                        JsonPrimitive(if (checked) field.unlockedStringValue else field.lockedStringValue)
+                            }
+                            InventoryValueType.STRING_UNLOCK -> {
+                                Button(onClick = { onBatchSet(JsonPrimitive(field.unlockedStringValue)) }) {
+                                    Icon(Icons.Default.LockOpen, contentDescription = null)
+                                    Text(bi(" Mở khóa tất cả (${field.unlockedStringValue})", " Unlock All (${field.unlockedStringValue})", lang))
+                                }
+                            }
+                            InventoryValueType.AUTO_ENUM_UNLOCK -> {
+                                Button(onClick = {
+                                    val target = if (usesIntEnum) JsonPrimitive(2) else JsonPrimitive(field.unlockedStringValue)
+                                    onBatchSet(target)
+                                }) {
+                                    Icon(Icons.Default.LockOpen, contentDescription = null)
+                                    Text(
+                                        if (usesIntEnum) {
+                                            bi(" Mở khóa tất cả (2)", " Unlock All (2)", lang)
+                                        } else {
+                                            bi(" Mở khóa tất cả (${field.unlockedStringValue})", " Unlock All (${field.unlockedStringValue})", lang)
+                                        }
                                     )
                                 }
-                            )
-                        }
-                        InventoryValueType.AUTO_ENUM_UNLOCK -> {
-                            val prim = value as? JsonPrimitive
-                            val unlocked = if (prim != null && !prim.isString && prim.longOrNull != null) {
-                                prim.longOrNull == 2L
-                            } else {
-                                prim?.content == field.unlockedStringValue
                             }
-                            Switch(
-                                checked = unlocked,
-                                onCheckedChange = { checked ->
-                                    val newVal = if (usesIntEnum) {
-                                        JsonPrimitive(if (checked) 2 else 1)
-                                    } else {
-                                        JsonPrimitive(if (checked) field.unlockedStringValue else field.lockedStringValue)
-                                    }
-                                    onUpdateEntry(key, newVal)
+                            else -> {
+                                field.batchSetPresets.forEach { preset ->
+                                    AssistChip(
+                                        onClick = { onBatchSet(JsonPrimitive(preset)) },
+                                        label = { Text(bi("Đặt tất cả = $preset", "Set All = $preset", lang)) }
+                                    )
                                 }
-                            )
-                        }
-                        else -> {
-                            val num = JsonTreeReader.asLong(value) ?: 0L
-                            var itemText by remember(num) { mutableStateOf(num.toString()) }
-                            val numFieldW = if (LocalConfiguration.current.screenWidthDp < 400) 104.dp else 120.dp
-                            OutlinedTextField(
-                                value = itemText,
-                                onValueChange = { raw ->
-                                    val cleaned = raw.filter { it.isDigit() || (it == '-' && field.min < 0L) }
-                                    val parsed = cleaned.toLongOrNull()
-                                    if (parsed != null) {
-                                        val clamped = parsed.coerceIn(field.min, field.max)
-                                        itemText = if (parsed != clamped) clamped.toString() else cleaned
-                                        onUpdateEntry(key, JsonPrimitive(clamped))
-                                    } else {
-                                        itemText = cleaned
-                                    }
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.width(numFieldW)
-                            )
+                            }
                         }
                     }
-                }
-                HorizontalDivider()
-            }
 
-            if (filtered.size > visibleLimit) {
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { visibleLimit += 150 },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        bi(
-                            "Hiện thêm (+150) — đang hiện $visibleLimit/${filtered.size} mục",
-                            "Show more (+150) — showing $visibleLimit/${filtered.size} items",
-                            lang
-                        )
-                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    HorizontalDivider()
                 }
             }
+        }
+        items(filtered, key = { "${field.id}:entry:${it.key}" }, contentType = { field.valueType }) { (key, value) ->
+            val catItem = catalogItem(key)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(catItem?.localizedName(lang) ?: key, style = MaterialTheme.typography.bodyMedium)
+                    if (catItem != null) {
+                        Text(
+                            text = "$key • ${catItem.category}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                when (field.valueType) {
+                    InventoryValueType.BOOL_UNLOCK -> {
+                        val unlocked = JsonTreeReader.asBoolean(value) ?: false
+                        Switch(
+                            checked = unlocked,
+                            onCheckedChange = { onUpdateEntry(key, JsonPrimitive(it)) }
+                        )
+                    }
+                    InventoryValueType.STRING_UNLOCK -> {
+                        val curStr = (value as? JsonPrimitive)?.content.orEmpty()
+                        val unlocked = curStr == field.unlockedStringValue
+                        Switch(
+                            checked = unlocked,
+                            onCheckedChange = { checked ->
+                                onUpdateEntry(
+                                    key,
+                                    JsonPrimitive(if (checked) field.unlockedStringValue else field.lockedStringValue)
+                                )
+                            }
+                        )
+                    }
+                    InventoryValueType.AUTO_ENUM_UNLOCK -> {
+                        val prim = value as? JsonPrimitive
+                        val unlocked = if (prim != null && !prim.isString && prim.longOrNull != null) {
+                            prim.longOrNull == 2L
+                        } else {
+                            prim?.content == field.unlockedStringValue
+                        }
+                        Switch(
+                            checked = unlocked,
+                            onCheckedChange = { checked ->
+                                val newVal = if (usesIntEnum) {
+                                    JsonPrimitive(if (checked) 2 else 1)
+                                } else {
+                                    JsonPrimitive(if (checked) field.unlockedStringValue else field.lockedStringValue)
+                                }
+                                onUpdateEntry(key, newVal)
+                            }
+                        )
+                    }
+                    else -> {
+                        val num = JsonTreeReader.asLong(value) ?: 0L
+                        var itemText by remember(num) { mutableStateOf(num.toString()) }
+                        val numFieldW = if (LocalConfiguration.current.screenWidthDp < 400) 104.dp else 120.dp
+                        var focused by remember { mutableStateOf(false) }
+                        val colors = MaterialTheme.colorScheme
+                        BasicTextField(
+                            value = itemText,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                            cursorBrush = SolidColor(colors.primary),
+                            decorationBox = { inner ->
+                                Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                                    inner()
+                                }
+                            },
+                            onValueChange = { raw ->
+                                val cleaned = raw.filter { it.isDigit() || (it == '-' && field.min < 0L) }
+                                val parsed = cleaned.toLongOrNull()
+                                if (parsed != null) {
+                                    val clamped = parsed.coerceIn(field.min, field.max)
+                                    itemText = if (parsed != clamped) clamped.toString() else cleaned
+                                    onNumber(field.jsonPath, key, JsonPrimitive(clamped))
+                                } else {
+                                    itemText = cleaned
+                                }
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.width(numFieldW).height(52.dp)
+                                .onFocusChanged { focused = it.isFocused }
+                                .border(if (focused) 2.dp else 1.dp,
+                                    if (focused) colors.primary else colors.outline, MaterialTheme.shapes.small)
+                        )
+                    }
+                }
+            }
+            HorizontalDivider()
         }
     }
 }
@@ -892,13 +937,15 @@ private fun AutoGeneratedJsonForm(
     jsonRoot: JsonElement,
     catalog: ItemCatalog?,
     lang: AppLanguage,
+    onNumber: (String, String?, JsonElement) -> Unit,
     onPatchField: (String, JsonElement) -> Unit,
     onPatchMapEntry: (String, String, JsonElement) -> Unit,
     onBatchMap: (String, JsonElement) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val obj = jsonRoot as? JsonObject
-    var filter by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf("") }
+    val filter = debouncedSearch(input)
     var expandedObjectKeys by remember { mutableStateOf(setOf<String>()) }
 
     if (obj == null) {
@@ -949,8 +996,8 @@ private fun AutoGeneratedJsonForm(
         Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedTextField(
-            value = filter,
-            onValueChange = { filter = it },
+            value = input,
+            onValueChange = { input = it },
             singleLine = true,
             placeholder = { Text(bi("Tìm khóa bất kỳ trong file...", "Search any key in file...", lang)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -960,7 +1007,7 @@ private fun AutoGeneratedJsonForm(
         Spacer(modifier = Modifier.height(8.dp))
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-            items(primitiveEntries, key = { "prim_${it.key}" }) { (key, element) ->
+            items(primitiveEntries, key = { "prim_${it.key}" }, contentType = { "primitive" }) { (key, element) ->
                 val prim = element as JsonPrimitive
                 val path = if (key.contains('.') || key.contains(' ')) "$[\"$key\"]" else "$.$key"
                 val catItem = catalog?.items?.get(key)
@@ -992,7 +1039,7 @@ private fun AutoGeneratedJsonForm(
                                     value = numText,
                                     onValueChange = { raw ->
                                         numText = raw
-                                        raw.toLongOrNull()?.let { onPatchField(path, JsonPrimitive(it)) }
+                                        raw.toLongOrNull()?.let { onNumber(path, null, JsonPrimitive(it)) }
                                     },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1017,89 +1064,91 @@ private fun AutoGeneratedJsonForm(
                 }
             }
 
-            items(nestedObjectEntries, key = { "obj_${it.key}" }) { (groupKey, groupEl) ->
+            nestedObjectEntries.forEach { (groupKey, groupEl) ->
                 val childObj = groupEl as JsonObject
                 val groupPath = if (groupKey.contains('.') || groupKey.contains(' ')) "$[\"$groupKey\"]" else "$.$groupKey"
                 val isExpanded = groupKey in expandedObjectKeys || filter.isNotBlank()
 
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "$groupKey (${childObj.size} ${bi("mục", "items", lang)})",
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedButton(onClick = {
-                                expandedObjectKeys = if (groupKey in expandedObjectKeys) {
-                                    expandedObjectKeys - groupKey
-                                } else {
-                                    expandedObjectKeys + groupKey
+                val matchingChildren = if (!isExpanded) emptyList() else childObj.entries.filter { (ck, cv) ->
+                    cv is JsonPrimitive && (filter.isBlank() || ck.contains(filter, true) || groupKey.contains(filter, true))
+                }
+                item(key = "obj_$groupKey", contentType = "object") {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "$groupKey (${childObj.size} ${bi("mục", "items", lang)})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedButton(onClick = {
+                                    expandedObjectKeys = if (groupKey in expandedObjectKeys) {
+                                        expandedObjectKeys - groupKey
+                                    } else {
+                                        expandedObjectKeys + groupKey
+                                    }
+                                }) {
+                                    Text(if (isExpanded) bi("Thu gọn", "Collapse", lang) else bi("Mở rộng", "Expand", lang))
                                 }
-                            }) {
-                                Text(if (isExpanded) bi("Thu gọn", "Collapse", lang) else bi("Mở rộng", "Expand", lang))
+                            }
+
+                            if (isExpanded) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                if (matchingChildren.isNotEmpty() && matchingChildren.all { (it.value as JsonPrimitive).longOrNull != null }) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        AssistChip(onClick = { onBatchMap(groupPath, JsonPrimitive(999)) }, label = { Text(bi("Tất cả = 999", "All = 999", lang)) })
+                                        AssistChip(onClick = { onBatchMap(groupPath, JsonPrimitive(9999)) }, label = { Text(bi("Tất cả = 9999", "All = 9999", lang)) })
+                                    }
+                                } else if (matchingChildren.isNotEmpty() && matchingChildren.all { (it.value as JsonPrimitive).booleanOrNull != null }) {
+                                    AssistChip(onClick = { onBatchMap(groupPath, JsonPrimitive(true)) }, label = { Text(bi("Bật tất cả", "Enable All", lang)) })
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                             }
                         }
-
-                        if (isExpanded) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            val matchingChildren = childObj.entries.filter { (ck, cv) ->
-                                cv is JsonPrimitive && (filter.isBlank() || ck.contains(filter, ignoreCase = true) || groupKey.contains(filter, ignoreCase = true))
+                    }
+                }
+                items(matchingChildren, key = { "child:${groupKey.length}:$groupKey:${it.key}" }, contentType = { "child" }) { (childKey, childVal) ->
+                    val prim = childVal as JsonPrimitive
+                    val catItem = catalog?.items?.get(childKey)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(catItem?.localizedName(lang) ?: childKey, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        val b = prim.booleanOrNull
+                        val n = prim.longOrNull
+                        when {
+                            !prim.isString && b != null -> Switch(
+                                checked = b,
+                                onCheckedChange = { onPatchMapEntry(groupPath, childKey, JsonPrimitive(it)) }
+                            )
+                            !prim.isString && n != null -> {
+                                var t by remember(n) { mutableStateOf(n.toString()) }
+                                OutlinedTextField(
+                                    value = t,
+                                    onValueChange = { raw ->
+                                        t = raw
+                                        raw.toLongOrNull()?.let { onNumber(groupPath, childKey, JsonPrimitive(it)) }
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.width(120.dp)
+                                )
                             }
-                            if (matchingChildren.isNotEmpty() && matchingChildren.all { (it.value as JsonPrimitive).longOrNull != null }) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    AssistChip(onClick = { onBatchMap(groupPath, JsonPrimitive(999)) }, label = { Text(bi("Tất cả = 999", "All = 999", lang)) })
-                                    AssistChip(onClick = { onBatchMap(groupPath, JsonPrimitive(9999)) }, label = { Text(bi("Tất cả = 9999", "All = 9999", lang)) })
-                                }
-                            } else if (matchingChildren.isNotEmpty() && matchingChildren.all { (it.value as JsonPrimitive).booleanOrNull != null }) {
-                                AssistChip(onClick = { onBatchMap(groupPath, JsonPrimitive(true)) }, label = { Text(bi("Bật tất cả", "Enable All", lang)) })
-                            }
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                            matchingChildren.take(80).forEach { (childKey, childVal) ->
-                                val prim = childVal as JsonPrimitive
-                                val catItem = catalog?.items?.get(childKey)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(catItem?.localizedName(lang) ?: childKey, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                    val b = prim.booleanOrNull
-                                    val n = prim.longOrNull
-                                    when {
-                                        !prim.isString && b != null -> Switch(
-                                            checked = b,
-                                            onCheckedChange = { onPatchMapEntry(groupPath, childKey, JsonPrimitive(it)) }
-                                        )
-                                        !prim.isString && n != null -> {
-                                            var t by remember(n) { mutableStateOf(n.toString()) }
-                                            OutlinedTextField(
-                                                value = t,
-                                                onValueChange = { raw ->
-                                                    t = raw
-                                                    raw.toLongOrNull()?.let { onPatchMapEntry(groupPath, childKey, JsonPrimitive(it)) }
-                                                },
-                                                singleLine = true,
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                modifier = Modifier.width(120.dp)
-                                            )
-                                        }
-                                        else -> {
-                                            var t by remember(prim.content) { mutableStateOf(prim.content) }
-                                            OutlinedTextField(
-                                                value = t,
-                                                onValueChange = {
-                                                    t = it
-                                                    onPatchMapEntry(groupPath, childKey, JsonPrimitive(it))
-                                                },
-                                                singleLine = true,
-                                                modifier = Modifier.width(150.dp)
-                                            )
-                                        }
-                                    }
-                                }
+                            else -> {
+                                var t by remember(prim.content) { mutableStateOf(prim.content) }
+                                OutlinedTextField(
+                                    value = t,
+                                    onValueChange = {
+                                        t = it
+                                        onPatchMapEntry(groupPath, childKey, JsonPrimitive(it))
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.width(150.dp)
+                                )
                             }
                         }
                     }

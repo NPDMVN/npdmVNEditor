@@ -1,18 +1,36 @@
 {
   "schemaVersion": 2,
   "id": "sk_item_data",
+  "titleEn": "Soul Knight — Inventory & resources (item_data)",
   "title": "Soul Knight — Kho đồ & Tài nguyên (item_data)",
-  "description": "Quản lý & nạp full 1 chạm 148 nguyên liệu & mảnh, 47 hạt giống, 291 bản vẽ, 229 phiếu, 28 vũ khí Thần thoại, 15 trang sức và toàn bộ ô vườn chuẩn 8.8.1 (hỗ trợ cả .data.new lẫn .data cũ).",
+  "descriptionEn": "Manage 147 materials and fragments, 47 seeds, 291 blueprints, 229 vouchers, 28 mythical weapons, 15 pieces of jewelry and all garden plots in both save formats.",
+  "description": "Quản lý & nạp full 1 chạm 147 nguyên liệu & mảnh, 47 hạt giống, 291 bản vẽ, 229 phiếu, 28 vũ khí Thần thoại, 15 trang sức và toàn bộ ô vườn chuẩn 8.8.1 (hỗ trợ cả .data.new lẫn .data cũ).",
   "catalogRef": "catalogs/items_vi_en.json",
   "presetRef": "presets/full_resources_80810.json",
   "sections": [
     {
       "id": "materials",
-      "title": "Nguyên liệu (148)",
+      "titleEn": "Materials (147)",
+      "title": "Nguyên liệu (147)",
       "fields": [
+        {
+          "type": "number_stepper",
+          "id": "fish_chip",
+          "labelEn": "Fish Chips",
+          "label": "Cá khô (Fish Chips)",
+          "jsonPath": "$.materials.material_fish",
+          "descriptionEn": "Stored in the selected account’s inventory. Bulk changes to materials leave Fish Chips unchanged.",
+          "description": "Cá khô trong kho đồ của tài khoản đang chọn. Đặt hàng loạt nguyên liệu sẽ giữ nguyên Cá khô.",
+          "min": 0,
+          "max": 999999,
+          "safeMax": 100,
+          "step": 10,
+          "quickAddPresets": [10, 50, 100, 500]
+        },
         {
           "type": "inventory_grid",
           "id": "materials_map",
+          "labelEn": "Materials, fragments, tickets and music tapes",
           "label": "Kho vật liệu, mảnh phép, mảnh skin, mảnh cơ giáp, vé & băng nhạc (materials)",
           "jsonPath": "$.materials",
           "valueType": "int_count",
@@ -20,17 +38,20 @@
           "max": 999999,
           "batchSetPresets": [99, 999, 9999],
           "presetKey": "materials_all",
-          "presetButtonLabel": "+ Nạp đủ 148 nguyên liệu & mảnh"
+          "presetButtonLabelEn": "+ Add all 147 materials and fragments",
+          "presetButtonLabel": "+ Nạp đủ 147 nguyên liệu & mảnh"
         }
       ]
     },
     {
       "id": "seeds",
+      "titleEn": "Seeds & tickets",
       "title": "Hạt giống & Vé",
       "fields": [
         {
           "type": "inventory_grid",
           "id": "seeds_map",
+          "labelEn": "Garden seeds",
           "label": "Hạt giống vườn (seeds)",
           "jsonPath": "$.seeds",
           "valueType": "int_count",
@@ -38,11 +59,13 @@
           "max": 99999,
           "batchSetPresets": [50, 99, 999],
           "presetKey": "seeds_all",
+          "presetButtonLabelEn": "+ Add all 47 seeds",
           "presetButtonLabel": "+ Nạp đủ 47 hạt giống"
         },
         {
           "type": "inventory_grid",
           "id": "token_tickets_map",
+          "labelEn": "Weapon, modifier and equipment vouchers",
           "label": "Phiếu vũ khí / hệ số / trang bị (tokenTickets)",
           "jsonPath": "$.tokenTickets",
           "valueType": "int_count",
@@ -50,11 +73,13 @@
           "max": 99999,
           "batchSetPresets": [99, 999, 5000],
           "presetKey": "token_tickets_all",
+          "presetButtonLabelEn": "+ Add all 229 voucher types",
           "presetButtonLabel": "+ Nạp đủ 229 loại phiếu"
         },
         {
           "type": "inventory_grid",
           "id": "special_tickets_map",
+          "labelEn": "Special tickets",
           "label": "Vé đặc biệt (specialTickets)",
           "jsonPath": "$.specialTickets",
           "valueType": "int_count",
@@ -62,17 +87,20 @@
           "max": 9999,
           "batchSetPresets": [99],
           "presetKey": "special_tickets_all",
+          "presetButtonLabelEn": "+ Add special tickets",
           "presetButtonLabel": "+ Nạp vé đặc biệt"
         }
       ]
     },
     {
       "id": "blueprints",
+      "titleEn": "Blueprints (291)",
       "title": "Bản vẽ (291)",
       "fields": [
         {
           "type": "inventory_grid",
           "id": "blueprints_map",
+          "labelEn": "Weapon, evolution, skin and mech blueprints (2 in .data.new, Researched in .data)",
           "label": "Bản vẽ vũ khí, tiến hóa, skin & cơ giáp (tự nhận diện .data.new = 2 / .data = Researched)",
           "jsonPath": "$.blueprints",
           "valueType": "auto_enum_unlock",
@@ -80,49 +108,61 @@
           "lockedStringValue": "Got",
           "presetKey": "blueprints_modern",
           "legacyPresetKey": "blueprints_legacy",
+          "presetButtonLabelEn": "+ Unlock all 291 blueprints",
           "presetButtonLabel": "+ Nạp & mở full 291 bản vẽ"
         }
       ]
     },
     {
       "id": "special_gear",
+      "titleEn": "Mythical weapons, jewelry & garden",
       "title": "Thần thoại, Trang sức & Vườn",
       "fields": [
         {
           "type": "preset_action",
           "id": "unlock_garden_and_moto",
+          "labelEn": "Unlock 6 garden plots and the motorcycle",
           "label": "Mở khóa Full 6 Ô Vườn + Xe Máy (itemUnlock)",
           "jsonPath": "$.itemUnlock",
+          "descriptionEn": "Unlock Motorcycle and plant_pot3 through plant_pot7.",
           "description": "Mở khóa Motorcycle và toàn bộ các ô trồng cây (plant_pot3 → plant_pot7).",
           "presetKey": "item_unlock_all",
           "overwriteExisting": false,
+          "buttonLabelEn": "Unlock garden & motorcycle",
           "buttonLabel": "Mở Full Ô Vườn & Xe Máy"
         },
         {
           "type": "preset_action",
           "id": "unlock_mythic_weapons",
+          "labelEn": "Unlock all 28 level 3 mythical weapons",
           "label": "Mở khóa Full 28 Vũ khí Thần thoại cấp 3 (mythicWeapons)",
           "jsonPath": "$.mythicWeapons",
+          "descriptionEn": "Add all 28 weapons with IDs 0 through 27 at level 3. Duplicate IDs are merged.",
           "description": "Nạp toàn bộ 28 vũ khí Thần thoại chuẩn 8.8.1 (id 0..27) ở cấp tối đa (level 3), tự loại trùng theo id.",
           "presetKey": "mythic_weapons_all",
           "dedupeKey": "id",
           "overwriteExisting": true,
+          "buttonLabelEn": "Add 28 level 3 mythical weapons",
           "buttonLabel": "Nạp Full 28 Vũ khí Thần thoại Lv.3"
         },
         {
           "type": "preset_action",
           "id": "unlock_jewelry_data",
+          "labelEn": "Unlock all 15 pieces of jewelry at 100 durability",
           "label": "Mở khóa Full 15 Trang sức (jewelryData — độ bền chuẩn 100)",
           "jsonPath": "$.jewelryData",
+          "descriptionEn": "Uses integers for .data.new and strings for older .data files.",
           "description": "Tự chọn chuẩn số nguyên cho .data.new hoặc chuẩn chuỗi cho .data cũ.",
           "presetKey": "jewelry_modern",
           "legacyPresetKey": "jewelry_legacy",
           "overwriteExisting": true,
+          "buttonLabelEn": "Add 15 pieces at 100 durability",
           "buttonLabel": "Nạp Full 15 Trang sức (Bền 100)"
         },
         {
           "type": "number_stepper",
           "id": "egg_machine_times",
+          "labelEn": "Gashapon attempts today",
           "label": "Số lượt quay Máy Trứng hôm nay (eggMachineTimes)",
           "jsonPath": "$.eggMachineTimes",
           "min": 0,
@@ -134,7 +174,8 @@
         {
           "type": "number_stepper",
           "id": "cumulative_fish_count",
-          "label": "Tổng số lần câu cá (cumulativeFishCount)",
+          "labelEn": "Cumulative counter (cumulativeFishCount)",
+          "label": "Bộ đếm tích lũy (cumulativeFishCount)",
           "jsonPath": "$.cumulativeFishCount",
           "min": 0,
           "max": 999999,
@@ -145,6 +186,7 @@
         {
           "type": "boolean_switch",
           "id": "got_bossrush_ticket",
+          "labelEn": "Boss Rush ticket received",
           "label": "Đã nhận vé Boss Rush (got_bossrush_ticket)",
           "jsonPath": "$.got_bossrush_ticket"
         }

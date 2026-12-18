@@ -3,7 +3,7 @@
 
 param(
     [string]$NdkDir = "",
-    [string]$Toolchain = "stable-x86_64-pc-windows-gnu"
+    [string]$Toolchain = "stable-x86_64-pc-windows-gnullvm"
 )
 
 $ErrorActionPreference = "Stop"
@@ -48,10 +48,19 @@ try {
     foreach ($t in $targets) {
         [Environment]::SetEnvironmentVariable("CARGO_TARGET_$($t.EnvKey)_LINKER", $ClangExe, "Process")
         [Environment]::SetEnvironmentVariable("CARGO_TARGET_$($t.EnvKey)_AR", $ArExe, "Process")
-        [Environment]::SetEnvironmentVariable("CARGO_TARGET_$($t.EnvKey)_RUSTFLAGS", "-C link-arg=--target=$($t.ClangTarget)", "Process")
+        # Cargo embeds dependency source paths in panic locations even in stripped builds.
+        $flags = @("-C", "link-arg=--target=$($t.ClangTarget)", "--remap-path-prefix=$env:USERPROFILE=/build")
+        if ($env:CARGO_HOME) { $flags += "--remap-path-prefix=$env:CARGO_HOME=/cargo" }
+        $encodedFlags = $flags -join [char]31
 
         Write-Host "=== Building $($t.Abi) ($($t.Triple)) ===" -ForegroundColor Cyan
-        cargo "+$Toolchain" build -p dmedit-jni -p dmedit-root-helper --release --target $t.Triple
+        $previousFlags = $env:CARGO_ENCODED_RUSTFLAGS
+        try {
+            $env:CARGO_ENCODED_RUSTFLAGS = $encodedFlags
+            cargo "+$Toolchain" build --locked -p dmedit-jni -p dmedit-root-helper --release --target $t.Triple
+        } finally {
+            $env:CARGO_ENCODED_RUSTFLAGS = $previousFlags
+        }
         if ($LASTEXITCODE -ne 0) { throw "Cargo build failed for $($t.Triple)" }
 
         $abiOutDir = Join-Path $JniLibsDir $t.Abi

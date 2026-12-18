@@ -4,7 +4,6 @@ import android.content.Context
 import com.dmedit.core.model.FileStat
 import com.dmedit.core.model.GameProfile
 import com.dmedit.core.model.SaveFileEntry
-import com.dmedit.core.nativebridge.RustCoreEngine
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -15,15 +14,12 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
 interface FileSystemBackend {
     suspend fun listDirectory(dirPath: String, profile: GameProfile): Result<List<SaveFileEntry>>
-    suspend fun statFile(path: String): FileStat?
+    suspend fun statFile(path: String, includeSelinux: Boolean = false): FileStat?
     suspend fun readBytes(path: String): Result<ByteArray>
     suspend fun writeBytesTransactional(
         path: String,
@@ -37,14 +33,13 @@ interface FileSystemBackend {
     suspend fun forceStopPackage(packageName: String): Result<Unit>
     suspend fun softRebootSystemServer(): Result<Unit>
     suspend fun fullRebootDevice(): Result<Unit>
-    suspend fun listInstalledPackages(): List<String>
 }
 
 @Singleton
 class AndroidRootBackend @Inject constructor(
     @ApplicationContext private val context: Context,
     private val rootProber: AdaptiveRootProber,
-    private val rustCore: RustCoreEngine
+    private val gate: GameWriteGate
 ) : FileSystemBackend {
 
     private val stagingDir: File
@@ -64,34 +59,43 @@ class AndroidRootBackend @Inject constructor(
 
     fun resolveSsaidPath(userId: Int): String = "/data/system/users/$userId/settings_ssaid.xml"
 
+    @Volatile private var matcher: Pair<GameProfile, SoulKnightFileMatcher>? = null
+
+    fun matcherFor(profile: GameProfile): SoulKnightFileMatcher =
+        matcher?.takeIf { it.first === profile }?.second
+            ?: SoulKnightFileMatcher(profile).also { matcher = profile to it }
+
+    private suspend fun listMetadata(dir: String): List<Pair<String, FileStat>> {
+        val quoted = ShellEscaper.quote(dir)
+        rootProber.rustHelperPath?.takeIf { it.isNotBlank() }?.let { helper ->
+            val result = rootProber.execRoot("$helper ls $quoted")
+            if (result.isSuccess) {
+                runCatching { parseHelperListing(result.stdoutText) }.getOrNull()?.let { return it }
+            }
+        }
+        // A non-matching glob remains literal on Android. Check it before calling stat.
+        val stat = rootProber.buildToolCommand("stat", "-c '%a|%u|%g|%s|%F|%n' \"\$@\"")
+        val result = rootProber.execRoot(
+            "(cd $quoted && set -- ./* && { [ -e \"\$1\" ] || [ -L \"\$1\" ] || exit 0; $stat; })"
+        )
+        check(result.isSuccess) { "Không đọc được thư mục '$dir': ${result.stderrText}" }
+        return result.stdout.map(::parseStatRow)
+    }
+
     override suspend fun listDirectory(dirPath: String, profile: GameProfile): Result<List<SaveFileEntry>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val cleanDir = dirPath.trimEnd('/')
-                val lsCmd = rootProber.buildToolCommand("ls", "-1 -p ${ShellEscaper.quote(cleanDir)}")
-                val lsRes = rootProber.execRoot(lsCmd)
-                if (!lsRes.isSuccess) {
-                    error("Không đọc được thư mục '$cleanDir': ${lsRes.stderrText.ifBlank { "Exit ${lsRes.exitCode}" }}")
-                }
-
-                val entries = mutableListOf<SaveFileEntry>()
-
-                for (rawLine in lsRes.stdout) {
-                    val trimmed = rawLine.trim()
-                    if (trimmed.isEmpty()) continue
-                    val isDir = trimmed.endsWith("/")
-                    val name = trimmed.removeSuffix("/")
-                    val fullPath = "$cleanDir/$name"
-                    val stat = statFile(fullPath) ?: FileStat(isDirectory = isDir)
-                    val matchedRule = if (!stat.isDirectory) {
-                        runCatching { rustCore.matchFileRule(profile, name) }.getOrNull()
-                    } else null
-
-                    entries += SaveFileEntry(
+                val cleanDir = dirPath.trimEnd('/').ifBlank { "/" }
+                val rules = matcherFor(profile)
+                val entries = listMetadata(cleanDir).mapNotNull { (name, stat) ->
+                    if (name.isBlank() || name.startsWith('.') || '/' in name) return@mapNotNull null
+                    val fullPath = File(cleanDir, name).path
+                    val matchedRule = if (stat.isDirectory) null else rules.match(name)
+                    SaveFileEntry(
                         name = name,
                         fullPath = fullPath,
                         relativePath = name,
-                        stat = stat.copy(isDirectory = isDir || stat.isDirectory),
+                        stat = stat,
                         matchedRule = matchedRule,
                         isGameRelevant = matchedRule != null ||
                             name.endsWith(".data", ignoreCase = true) ||
@@ -121,7 +125,7 @@ class AndroidRootBackend @Inject constructor(
             }
         }
 
-    override suspend fun statFile(path: String): FileStat? = withContext(Dispatchers.IO) {
+    override suspend fun statFile(path: String, includeSelinux: Boolean): FileStat? = withContext(Dispatchers.IO) {
         val qPath = ShellEscaper.quote(path)
         var parsedStat: FileStat? = null
 
@@ -166,7 +170,8 @@ class AndroidRootBackend @Inject constructor(
 
         val base = parsedStat ?: return@withContext null
 
-        val selinuxRes = rootProber.execRoot("ls -Z $qPath 2>/dev/null")
+        if (!includeSelinux) return@withContext base
+        val selinuxRes = rootProber.execRoot("ls -Zd $qPath 2>/dev/null")
         val selinuxCtx = selinuxRes.stdout.firstOrNull()
             ?.trim()
             ?.split(Regex("\\s+"))
@@ -200,7 +205,7 @@ class AndroidRootBackend @Inject constructor(
         packageNameToStop: String?,
         createRollback: Boolean
     ): Result<File?> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatching { gate.forPath(path) {
             val inferredPkg = extractPackageFromAppDataPath(path)
             if (!packageNameToStop.isNullOrBlank()) {
                 forceStopPackage(packageNameToStop)
@@ -209,17 +214,14 @@ class AndroidRootBackend @Inject constructor(
                 }
             }
 
-            val existingStat = statFile(path)
+            val existingStat = statFile(path, includeSelinux = true)
             var rollbackFile: File? = null
 
             if (createRollback && existingStat != null && !existingStat.isDirectory) {
-                val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                val safeName = File(path).name
-                val snapshot = File(rollbackDir, "${ts}_$safeName")
-                readBytes(path).onSuccess { orig ->
-                    snapshot.writeBytes(orig)
-                    rollbackFile = snapshot
-                }
+                val orig = readBytes(path).getOrThrow()
+                val snapshot = File.createTempFile("rollback_", ".bin", rollbackDir)
+                snapshot.writeBytes(orig)
+                rollbackFile = snapshot
             }
 
             stagingDir.setReadable(true, false)
@@ -230,7 +232,7 @@ class AndroidRootBackend @Inject constructor(
                 stageFile.setReadable(true, false)
                 val parentDir = File(path).parent ?: "/"
                 val grandParentDir = File(parentDir).parent
-                val tmpTarget = "$path.dmedit.tmp"
+                val tmpTarget = "$path.dmedit.${System.nanoTime()}.tmp"
 
                 val qStage = ShellEscaper.quote(stageFile.absolutePath)
                 val qTmpTarget = ShellEscaper.quote(tmpTarget)
@@ -238,8 +240,10 @@ class AndroidRootBackend @Inject constructor(
                 val qParent = ShellEscaper.quote(parentDir)
 
                 // Derive reliable owner UID/GID — auto-heal if file was previously owned by root (uid=0) inside /data/user|data/
-                val parentStat = statFile(parentDir)
-                val grandParentStat = grandParentDir?.let { statFile(it) }
+                val needParent = existingStat == null || existingStat.uid == 0 || existingStat.selinuxContext == null
+                val parentStat = if (needParent) statFile(parentDir, includeSelinux = true) else null
+                val grandParentStat = if (needParent && (parentStat?.uid ?: 0) == 0)
+                    grandParentDir?.let { statFile(it) } else null
                 val isAppDataPath = path.startsWith("/data/user/") || path.startsWith("/data/data/")
                 val targetUid = when {
                     existingStat != null && existingStat.uid > 0 -> existingStat.uid
@@ -281,28 +285,17 @@ class AndroidRootBackend @Inject constructor(
                         "Không tạo được thư mục '$parentDir': ${mkdirRes.stderrText.ifBlank { mkdirRes.stdoutText }}"
                     }
 
-                    val writeCmd = "${rootProber.buildToolCommand("cp", "-f $qStage $qTmpTarget")} && " +
-                        rootProber.buildToolCommand("mv", "-f $qTmpTarget $qTarget")
-                    val writeRes = rootProber.execRoot(writeCmd)
+                    val stage = rootProber.buildToolCommand("cp", "$qStage $qTmpTarget")
+                    val owner = rootProber.buildToolCommand("chown", "$targetUid:$targetGid $qTmpTarget")
+                    val mode = rootProber.buildToolCommand("chmod", "$modeToApply $qTmpTarget")
+                    val replace = rootProber.buildToolCommand("mv", "-f $qTmpTarget $qTarget")
+                    val writeRes = rootProber.execRoot(
+                        "($stage || cat $qStage > $qTmpTarget) && $owner && $mode && sync && $replace"
+                    )
                     if (!writeRes.isSuccess) {
-                        val catRes = rootProber.execRoot("cat $qStage > $qTmpTarget && mv -f $qTmpTarget $qTarget")
-                        check(catRes.isSuccess) {
-                            "Ghi tệp '$path' thất bại: helper=[$helperError] cp=[${writeRes.stderrText}] cat=[${catRes.stderrText}]"
-                        }
-                    }
-
-                    // Restore exact Linux mode, owner UID, and group GID separately for maximum Toybox compatibility
-                    rootProber.execRoot(rootProber.buildToolCommand("chmod", "$modeToApply $qTarget"))
-                    if (targetUid > 0) {
-                        val chownBoth = rootProber.execRoot(
-                            rootProber.buildToolCommand("chown", "$targetUid:$targetGid $qTarget")
-                        )
-                        if (!chownBoth.isSuccess) {
-                            rootProber.execRoot(rootProber.buildToolCommand("chown", "$targetUid $qTarget"))
-                            if (targetGid > 0) {
-                                rootProber.execRoot(rootProber.buildToolCommand("chgrp", "$targetGid $qTarget"))
-                            }
-                        }
+                        rootProber.execRoot(rootProber.buildToolCommand("rm", "-f $qTmpTarget"))
+                        error(bi("Ghi tệp thất bại", "Write failed") +
+                            " '$path' helper=[$helperError] shell=[" + writeRes.stderrText + "]")
                     }
                 }
 
@@ -328,7 +321,7 @@ class AndroidRootBackend @Inject constructor(
             } finally {
                 stageFile.delete()
             }
-        }
+        } }
     }
 
     private fun extractPackageFromAppDataPath(path: String): String? {
@@ -337,32 +330,60 @@ class AndroidRootBackend @Inject constructor(
     }
 
     override suspend fun deleteFile(path: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatching { gate.forPath(path) {
             val cmd = rootProber.buildToolCommand("rm", "-rf ${ShellEscaper.quote(path)}")
             val res = rootProber.execRoot(cmd)
             check(res.isSuccess) { "Xóa thất bại: ${res.stderrText}" }
-        }
+        } }
     }
 
     override suspend fun renameFile(oldPath: String, newPath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatching { gate.forPath(oldPath) {
             val cmd = rootProber.buildToolCommand(
                 "mv",
                 "-f ${ShellEscaper.quote(oldPath)} ${ShellEscaper.quote(newPath)}"
             )
             val res = rootProber.execRoot(cmd)
             check(res.isSuccess) { "Đổi tên thất bại: ${res.stderrText}" }
-        }
+        } }
     }
 
     override suspend fun exists(path: String): Boolean = withContext(Dispatchers.IO) {
         rootProber.execRoot("[ -e ${ShellEscaper.quote(path)} ]").isSuccess
     }
 
+    internal suspend fun removeSaveFile(path: String) = gate.forPath(path) {
+        val result = rootProber.execRoot(rootProber.buildToolCommand("rm", "-f ${ShellEscaper.quote(path)}"))
+        check(result.isSuccess) { bi("Không xóa được $path", "Cannot remove $path") }
+    }
+
+    internal suspend fun checkStopped(packageName: String) {
+        val result = rootProber.execRoot("ps -A 2>/dev/null || ps")
+        if (!result.isSuccess || result.stdout.isEmpty() || result.stdout.any {
+            val process = it.trim().substringAfterLast(' ')
+            process == packageName || process.startsWith("$packageName:")
+        }) throw RecoveryProblem("Hãy thoát hẳn game rồi thử lại.", "Close the game completely and retry.")
+    }
+
+    internal suspend fun readOptional(path: String): ByteArray? {
+        val file = ShellEscaper.quote(path)
+        val parent = ShellEscaper.quote(checkNotNull(File(path).parent))
+        val res = rootProber.execRoot(
+            "if [ -L $file ]; then echo unsafe; elif [ -f $file ]; then echo file; " +
+                "elif [ -d $parent ] && [ -x $parent ] && [ ! -e $file ]; then echo absent; else echo unknown; fi"
+        )
+        check(res.isSuccess)
+        return when (res.stdout.singleOrNull()?.trim()) {
+            "file" -> readBytes(path).getOrThrow()
+            "absent" -> null
+            else -> error(bi("Không kiểm tra được $path", "Cannot verify $path"))
+        }
+    }
+
     override suspend fun forceStopPackage(packageName: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val qPkg = ShellEscaper.quote(packageName)
-            val res = rootProber.execRoot("am force-stop $qPkg 2>/dev/null || killall $qPkg 2>/dev/null || true")
+            val res = rootProber.execRoot("am force-stop $qPkg 2>/dev/null || killall $qPkg 2>/dev/null")
             check(res.isSuccess) { "Không dừng được tiến trình $packageName" }
         }
     }
@@ -381,31 +402,34 @@ class AndroidRootBackend @Inject constructor(
         }
     }
 
-    override suspend fun listInstalledPackages(): List<String> = withContext(Dispatchers.IO) {
-        val pmRes = rootProber.execRoot("pm list packages -3 2>/dev/null")
-        if (pmRes.isSuccess && pmRes.stdout.isNotEmpty()) {
-            pmRes.stdout.mapNotNull { line ->
-                line.trim().takeIf { it.startsWith("package:") }?.removePrefix("package:")
-            }.sorted()
-        } else {
-            runCatching {
-                context.packageManager.getInstalledApplications(0).map { it.packageName }.sorted()
-            }.getOrDefault(emptyList())
+    @Suppress("DEPRECATION")
+    suspend fun resolveSoulKnightPackages(profile: GameProfile): List<String> = withContext(Dispatchers.IO) {
+        profile.packages.filter { name ->
+            runCatching { context.packageManager.getApplicationInfo(name, 0) }.isSuccess
         }
     }
 
-    /**
-     * Lists non-directory file names in [dirPath] ordered from most recently modified to oldest.
-     * Used as a fast single-command mtime tie-breaker when multiple account UIDs exist on disk.
-     */
-    suspend fun listFileNamesByMtimeDesc(dirPath: String): List<String> = withContext(Dispatchers.IO) {
-        val cleanDir = dirPath.trimEnd('/')
-        val cmd = rootProber.buildToolCommand("ls", "-1t -p ${ShellEscaper.quote(cleanDir)}")
+    suspend fun listFileNamesByMtimeFast(dirPath: String): List<String> {
+        val cmd = rootProber.buildToolCommand("ls", "-1t -p ${ShellEscaper.quote(dirPath)}")
         val res = rootProber.execRoot(cmd)
-        if (!res.isSuccess) return@withContext emptyList()
-        res.stdout.mapNotNull { raw ->
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty() || trimmed.endsWith("/")) null else trimmed
-        }
+        check(res.isSuccess) { "Không đọc được $dirPath: ${res.stderrText}" }
+        return res.stdout.filter { it.isNotEmpty() && !it.endsWith("/") && '/' !in it }
+    }
+
+    /** Include inode, nanosecond modification and change times. Never trust stamps for writes. */
+    internal suspend fun stamps(filesDir: String): List<FileStamp>? {
+        val prefs = ShellEscaper.quote(filesDir.substringBeforeLast('/') + "/shared_prefs")
+        val files = ShellEscaper.quote(filesDir)
+        val stat = rootProber.buildToolCommand("stat", "-c '%s|%i|%y|%z|%n' \"\$@\"")
+        val res = rootProber.execRoot(
+            "(set --; for f in $files/* $prefs/*.xml; do [ -f \"\$f\" ] && set -- \"\$@\" \"\$f\"; done; " +
+                "[ \"\$#\" = 0 ] || $stat)"
+        )
+        if (!res.isSuccess) return null
+        return runCatching { res.stdout.map { row ->
+            val fields = row.split('|', limit = 5)
+            require(fields.size == 5 && fields[2].contains('.'))
+            FileStamp(fields[4], fields[0].toLong(), fields[1], fields[2], fields[3])
+        } }.getOrNull()
     }
 }

@@ -14,6 +14,7 @@ import com.dmedit.core.shell.SettingsRepository
 import com.dmedit.core.shell.SoulKnightAdvancedTools
 import com.dmedit.core.shell.SoulKnightQuickPatchEngine
 import com.dmedit.core.shell.bi
+import com.dmedit.core.shell.QuickPreview
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,11 +31,15 @@ import javax.inject.Inject
 data class QuickModUiState(
     val isScanning: Boolean = true,
     val isApplying: Boolean = false,
+    val preview: QuickPreview? = null,
     val isBusyTool: Boolean = false,
     val scan: QuickModScanResult = QuickModScanResult(),
     val plan: QuickModPlan = QuickModPlan(),
+    val preset: Preset? = null,
     val progressLogs: List<String> = emptyList(),
     val rollbackHistory: List<QuickRollbackSession> = emptyList(),
+    val showRollbackHistory: Boolean = false,
+    val pendingRollback: QuickRollbackSession? = null,
     val availableSkdbFiles: List<File> = emptyList(),
     val healthReport: SaveHealthReport? = null,
     val lastApplySucceeded: Boolean = false,
@@ -53,15 +58,9 @@ class QuickModViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(QuickModUiState())
+    val pendingSaves = engine.pendingSaves
     val uiState: StateFlow<QuickModUiState> = _uiState.asStateFlow()
 
-    @Volatile
-    private var lastDetectedActiveUid: String? = null
-
-    @Volatile
-    private var manualSelectedUid: String? = null
-
-    @Volatile
     private var hasCompletedInitialScan: Boolean = false
 
     init {
@@ -73,8 +72,14 @@ class QuickModViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            var previousPackage = settingsRepository.settings.first().activePackageOverride
             settingsRepository.settings.collect { s ->
                 _uiState.update { st -> st.copy(darkThemeMode = s.darkThemeMode) }
+                if (previousPackage != s.activePackageOverride) {
+                    _uiState.update { it.copy(isScanning = true, preview = null, pendingRollback = null, healthReport = null) }
+                    rescan(followActiveAccount = true)
+                }
+                previousPackage = s.activePackageOverride
             }
         }
     }
@@ -85,32 +90,37 @@ class QuickModViewModel @Inject constructor(
         }
     }
 
+    fun selectPackage(pkg: String) {
+        val state = _uiState.value
+        if (state.isApplying || state.isScanning || state.isBusyTool ||
+            pkg !in state.scan.installedPackages || pkg == state.scan.selectedPackage) return
+        viewModelScope.launch {
+            settingsRepository.setActiveProfile("chillyroom.soul_knight", pkg)
+        }
+    }
+
+    private fun QuickModUiState.forEdition(next: QuickModScanResult): QuickModUiState {
+        if (scan.selectedPackage.isEmpty() || scan.selectedPackage == next.selectedPackage) return this
+        return copy(preview = null, pendingRollback = null, healthReport = null,
+            lastApplySucceeded = false, statusMessage = null, errorMessage = null, progressLogs = emptyList(),
+            preset = null, plan = plan.deselectAll().copy(selectedHeroes = emptySet()))
+    }
+
     fun rescan(preferredUid: String? = null, followActiveAccount: Boolean = false) {
         viewModelScope.launch {
-            val prevSelectedUid = _uiState.value.scan.selectedUid
-            if (followActiveAccount) {
-                manualSelectedUid = null
-            } else if (preferredUid != null) {
-                manualSelectedUid = preferredUid
-            }
-
-            _uiState.update { it.copy(isScanning = true, errorMessage = null) }
-            val settings = settingsRepository.settings.first()
+            val previous = _uiState.value.scan
+            val prevSelectedUid = previous.selectedUid
+            _uiState.update { it.copy(isScanning = true, preview = null, errorMessage = null) }
             val effectivePreferredUid = if (followActiveAccount) null else preferredUid
-            val result = engine.scan(
-                preferredUid = effectivePreferredUid,
-                packageOverride = settings.activePackageOverride
-            )
+            val result = engine.scan(preferredUid = effectivePreferredUid)
             val history = engine.loadRollbackHistory()
             val backups = loadSkdbList()
 
-            if (result.hasRoot && result.detectedActiveUid.isNotBlank()) {
-                lastDetectedActiveUid = result.detectedActiveUid
-            }
             hasCompletedInitialScan = true
 
             val switchedNotice = if (
                 followActiveAccount &&
+                previous.selectedPackage == result.selectedPackage &&
                 prevSelectedUid.isNotBlank() &&
                 result.selectedUid.isNotBlank() &&
                 !prevSelectedUid.equals(result.selectedUid, ignoreCase = true)
@@ -123,13 +133,14 @@ class QuickModViewModel @Inject constructor(
                 null
             }
 
-            _uiState.update {
-                it.copy(
+            _uiState.update { current ->
+                val state = current.forEdition(result)
+                state.copy(
                     isScanning = false,
                     scan = result,
                     rollbackHistory = history,
                     availableSkdbFiles = backups,
-                    statusMessage = switchedNotice ?: it.statusMessage,
+                    statusMessage = switchedNotice ?: state.statusMessage,
                     errorMessage = if (!result.hasRoot) result.rootMessage else null
                 )
             }
@@ -145,38 +156,9 @@ class QuickModViewModel @Inject constructor(
         if (!hasCompletedInitialScan || current.isScanning || current.isApplying || current.isBusyTool) return
 
         viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            val probeActive = engine.scan(
-                preferredUid = null,
-                packageOverride = settings.activePackageOverride
-            )
-            if (!probeActive.hasRoot) return@launch
-
-            val prevActive = lastDetectedActiveUid
-            val newActive = probeActive.detectedActiveUid
-            val accountSwitched = newActive.isNotBlank() &&
-                (prevActive.isNullOrBlank() || !prevActive.equals(newActive, ignoreCase = true))
-
-            val finalScan = if (accountSwitched) {
-                manualSelectedUid = null
-                lastDetectedActiveUid = newActive
-                probeActive
-            } else {
-                val pinned = manualSelectedUid
-                if (pinned != null &&
-                    probeActive.availableUids.any { it.equals(pinned, ignoreCase = true) } &&
-                    !pinned.equals(probeActive.selectedUid, ignoreCase = true)
-                ) {
-                    engine.scan(
-                        preferredUid = pinned,
-                        packageOverride = settings.activePackageOverride
-                    )
-                } else {
-                    if (newActive.isNotBlank()) lastDetectedActiveUid = newActive
-                    probeActive
-                }
-            }
-
+            val finalScan = engine.scan(resume = true)
+            val accountSwitched = current.scan.selectedPackage == finalScan.selectedPackage &&
+                !current.scan.detectedActiveUid.equals(finalScan.detectedActiveUid, true)
             val prevSelected = _uiState.value.scan.selectedUid
             val switchedNotice = if (
                 accountSwitched &&
@@ -192,12 +174,15 @@ class QuickModViewModel @Inject constructor(
                 null
             }
 
-            _uiState.update { st ->
-                if (st.isApplying || st.isBusyTool) {
-                    st
+            _uiState.update { latest ->
+                if (latest.isApplying || latest.isBusyTool || latest.isScanning || latest.scan != current.scan) {
+                    latest
                 } else {
+                    val st = latest.forEdition(finalScan)
                     st.copy(
                         scan = finalScan,
+                        errorMessage = if (!finalScan.hasRoot) finalScan.rootMessage else st.errorMessage?.takeUnless { it == st.scan.rootMessage },
+                        preview = st.preview.takeIf { st.scan == finalScan },
                         statusMessage = switchedNotice ?: st.statusMessage
                     )
                 }
@@ -210,19 +195,24 @@ class QuickModViewModel @Inject constructor(
     }
 
     fun updatePlan(transform: (QuickModPlan) -> QuickModPlan) {
-        _uiState.update { it.copy(plan = transform(it.plan)) }
+        _uiState.update { state ->
+            val next = transform(state.plan)
+            state.copy(plan = next, preview = null, preset = state.preset.takeIf {
+                state.plan.copy(autoCreateSkdbBackup = next.autoCreateSkdbBackup) == next
+            })
+        }
     }
 
     fun toggleHeroSelection(heroKey: String) {
         _uiState.update { st ->
             val cur = st.plan.selectedHeroes
             val next = if (heroKey in cur) cur - heroKey else cur + heroKey
-            st.copy(plan = st.plan.copy(selectedHeroes = next))
+            st.copy(preset = null, preview = null, plan = st.plan.copy(selectedHeroes = next))
         }
     }
 
     fun clearHeroSelection() {
-        _uiState.update { st -> st.copy(plan = st.plan.copy(selectedHeroes = emptySet())) }
+        _uiState.update { st -> st.copy(preset = null, preview = null, plan = st.plan.copy(selectedHeroes = emptySet())) }
     }
 
     fun toggleLanguage() {
@@ -235,10 +225,7 @@ class QuickModViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 plan = QuickModPlan.noIapSafeDefaults(),
-                statusMessage = bi(
-                    "Đã chọn cấu hình No-IAP (Nick chính): chỉ mở skin mua bằng Gems, không đụng tướng/skin/Cá khô IAP.",
-                    "Selected No-IAP (Main Acc): unlocks Gem skins & farmable items/modes only, skipping paid IAP heroes/skins/Fish Chips."
-                )
+                preset = Preset.NO_IAP, preview = null, statusMessage = null, lastApplySucceeded = false
             )
         }
     }
@@ -247,10 +234,7 @@ class QuickModViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 plan = QuickModPlan.cloudSafeDefaults(),
-                statusMessage = bi(
-                    "Đã chọn cấu hình Chuẩn Cloud (đầy đủ 100% Skin & tài nguyên ở mức hợp lý, tắt Cá khô).",
-                    "Selected Cloud Safe preset (full 100% skins & safe resource bounds, Fish Chips OFF)."
-                )
+                preset = Preset.CLOUD, preview = null, statusMessage = null, lastApplySucceeded = false
             )
         }
     }
@@ -258,118 +242,94 @@ class QuickModViewModel @Inject constructor(
     fun selectAllMax() {
         _uiState.update {
             it.copy(
-                plan = it.plan.copy(
-                    unlockHeroes = true,
-                    maxHeroLevels = true,
-                    heroLevelTarget = 7,
-                    unlockSkins = true,
-                    skipRestrictedSkins = false,
-                    gemSkinsOnly = false,
-                    selectedHeroes = emptySet(),
-                    unlockSkills = true,
-                    unlockPets = true,
-                    enableRebornCard = true,
-                    maxRoomObjects = true,
-                    editGems = true,
-                    editFishChips = false, // Never auto-enable paid IAP currency in batch select!
-                    editSeasonCoins = true,
-                    editEscapeMoney = true,
-                    fullMaterials = true,
-                    fullSeeds = true,
-                    fullBlueprints = true,
-                    fullTickets = true,
-                    unlockGardenAndMoto = true,
-                    fullMythicWeapons = true,
-                    fullJewelry = true,
-                    fullWeaponEvolutions = true,
-                    unlockAllForgeWeapons = true,
-                    fullSeasonChipsAndSkills = true,
-                    expandEscapeStorage = true,
-                    fullMonsterRise = true,
-                    fullKillEffects = true,
-                    unlockAllGameModes = true,
-                    unlockEscapeMapsAndBase = true,
-                    unlockEscapeCraftBlueprints = true
+                plan = QuickModPlan.offlineDefaults().copy(
+                    autoCreateSkdbBackup = it.plan.autoCreateSkdbBackup,
+                    autoCreateMissingModeFiles = it.plan.autoCreateMissingModeFiles
                 ),
-                statusMessage = bi(
-                    "Đã chọn Full Offline (toàn bộ 42 tướng, 100% skin, vật phẩm & màn chơi — giữ tắt Cá khô).",
-                    "Selected Full Offline preset (all 42 heroes, 100% skins, items & modes — Fish Chips kept OFF)."
-                )
+                preset = Preset.OFFLINE, preview = null, statusMessage = null, lastApplySucceeded = false
             )
         }
     }
 
     fun selectNone() {
         _uiState.update {
-            it.copy(
-                plan = it.plan.copy(
-                    unlockHeroes = false,
-                    maxHeroLevels = false,
-                    unlockSkins = false,
-                    unlockSkills = false,
-                    unlockPets = false,
-                    enableRebornCard = false,
-                    maxRoomObjects = false,
-                    editGems = false,
-                    editFishChips = false,
-                    editSeasonCoins = false,
-                    editEscapeMoney = false,
-                    fullMaterials = false,
-                    fullSeeds = false,
-                    fullBlueprints = false,
-                    fullTickets = false,
-                    unlockGardenAndMoto = false,
-                    fullMythicWeapons = false,
-                    fullJewelry = false,
-                    fullWeaponEvolutions = false,
-                    unlockAllForgeWeapons = false,
-                    fullSeasonChipsAndSkills = false,
-                    expandEscapeStorage = false,
-                    fullMonsterRise = false,
-                    fullKillEffects = false,
-                    unlockAllGameModes = false,
-                    unlockEscapeMapsAndBase = false,
-                    unlockEscapeCraftBlueprints = false
-                )
-            )
+            it.copy(preset = null, statusMessage = null, lastApplySucceeded = false,
+                preview = null, plan = it.plan.deselectAll())
         }
     }
 
-    fun applySelected() {
+    private fun QuickModPlan.deselectAll() = copy(
+        unlockHeroes = false,
+        maxHeroLevels = false,
+        unlockSkins = false,
+        unlockSkills = false,
+        unlockPets = false,
+        enableRebornCard = false,
+        maxRoomObjects = false,
+        editGems = false,
+        editFishChips = false,
+        editSeasonCoins = false,
+        editEscapeMoney = false,
+        fullMaterials = false,
+        fullSeeds = false,
+        fullBlueprints = false,
+        fullTickets = false,
+        unlockGardenAndMoto = false,
+        fullMythicWeapons = false,
+        fullJewelry = false,
+        fullWeaponEvolutions = false,
+        unlockAllForgeWeapons = false,
+        fullSeasonChipsAndSkills = false,
+        expandEscapeStorage = false,
+        fullMonsterRise = false,
+        fullKillEffects = false,
+        unlockAllGameModes = false,
+        unlockEscapeMapsAndBase = false,
+        unlockEscapeCraftBlueprints = false
+    )
+
+    fun retryRecovery() {
         val state = _uiState.value
-        if (state.isApplying || state.isScanning || state.isBusyTool) return
-        if (state.plan.selectedCount == 0) {
-            _uiState.update {
-                it.copy(errorMessage = bi("Bạn chưa tích chọn mục nào!", "Please select at least one option first!"))
-            }
-            return
-        }
-
+        if (state.isBusyTool || state.isApplying || state.isScanning) return
+        _uiState.update { it.copy(isBusyTool = true, preview = null, errorMessage = null) }
         viewModelScope.launch {
-            val uidDisplay = state.scan.selectedUid.ifBlank { bi("Khách", "Guest") }
-            _uiState.update {
-                it.copy(
-                    isApplying = true,
-                    lastApplySucceeded = false,
-                    progressLogs = listOf(
-                        bi(
-                            "Bắt đầu áp dụng ${state.plan.selectedCount} mục cho UID $uidDisplay...",
-                            "Applying ${state.plan.selectedCount} option(s) for UID $uidDisplay..."
-                        )
-                    ),
-                    statusMessage = null,
-                    errorMessage = null
-                )
+            try {
+                engine.recoverPending()
+            } finally {
+                _uiState.update { it.copy(isBusyTool = false) }
+                rescan(followActiveAccount = true)
             }
+        }
+    }
 
-            val res = engine.applyPlan(
-                scan = state.scan,
-                plan = state.plan,
-                onProgress = { msg ->
-                    _uiState.update { prev -> prev.copy(progressLogs = prev.progressLogs + msg) }
-                }
-            )
+    fun reviewSelected() {
+        val state = _uiState.value
+        if (state.isApplying || state.isScanning || state.isBusyTool || state.plan.selectedCount == 0 ||
+            state.plan.hasMissingCurrency) return
+        _uiState.update {
+            it.copy(isBusyTool = true, lastApplySucceeded = false, statusMessage = null, errorMessage = null)
+        }
+        viewModelScope.launch {
+            val result = engine.previewPlan(state.scan, state.plan)
+            _uiState.update {
+                val stale = it.scan != state.scan || it.plan != state.plan
+                it.copy(isBusyTool = false, preview = result.getOrNull()?.takeUnless { stale },
+                    errorMessage = if (stale) bi("Lựa chọn đã đổi. Hãy xem trước lại.", "Selection changed. Review again.")
+                    else result.exceptionOrNull()?.message)
+            }
+        }
+    }
 
+    fun dismissPreview() = _uiState.update { it.copy(preview = null) }
+
+    fun confirmPreview() {
+        val state = _uiState.value
+        val preview = state.preview ?: return
+        if (state.isApplying || state.isScanning || state.isBusyTool || preview.files.isEmpty() ||
+            state.plan.hasMissingCurrency) return
+        _uiState.update { it.copy(isApplying = true, preview = null, progressLogs = emptyList()) }
+        viewModelScope.launch {
+            val res = engine.applyPreview(preview)
             val refreshedHistory = engine.loadRollbackHistory()
             val refreshedBackups = loadSkdbList()
             res.onSuccess { applied ->
@@ -384,11 +344,10 @@ class QuickModViewModel @Inject constructor(
                         scan = newScan,
                         rollbackHistory = refreshedHistory,
                         availableSkdbFiles = refreshedBackups,
-                        lastApplySucceeded = true,
-                        statusMessage = bi(
-                            "✓ Hoàn tất! Đã sửa & kiểm chứng ${applied.updatedFilesCount} tệp$bkNote",
-                            "✓ Done! Patched & verified ${applied.updatedFilesCount} file(s)$bkNote"
-                        )
+                        lastApplySucceeded = applied.complete,
+                        progressLogs = applied.logs,
+                        statusMessage = if (applied.complete) applied.summary() + bkNote else null,
+                        errorMessage = if (applied.complete) null else applied.summary() + bkNote
                     )
                 }
             }.onFailure { err ->
@@ -404,14 +363,24 @@ class QuickModViewModel @Inject constructor(
         }
     }
 
-    fun rollbackLatestSession() {
-        val latest = _uiState.value.rollbackHistory.firstOrNull() ?: return
-        rollbackSession(latest)
+    fun showRollbackHistory(show: Boolean) {
+        _uiState.update { it.copy(showRollbackHistory = show, pendingRollback = null) }
+    }
+
+    fun requestRollback(session: QuickRollbackSession?) {
+        _uiState.update { it.copy(showRollbackHistory = false, pendingRollback = session) }
     }
 
     fun rollbackSession(session: QuickRollbackSession) {
         val state = _uiState.value
-        if (state.isApplying || state.isBusyTool) return
+        if (state.isApplying || state.isBusyTool || state.isScanning) return
+        if (!session.matches(state.scan) || session.missingCount != 0) {
+            _uiState.update { it.copy(errorMessage = bi(
+                "Hãy kiểm tra tài khoản và bản gốc trong Lịch sử hoàn tác.",
+                "Check the account and originals in Rollback History."
+            )) }
+            return
+        }
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -423,7 +392,7 @@ class QuickModViewModel @Inject constructor(
                     )
                 )
             }
-            engine.rollbackSession(session)
+            engine.rollbackSession(session, state.scan)
                 .onSuccess { count ->
                     val history = engine.loadRollbackHistory()
                     val newScan = engine.scan(
@@ -447,9 +416,11 @@ class QuickModViewModel @Inject constructor(
                     }
                 }
                 .onFailure { err ->
+                    val history = engine.loadRollbackHistory()
                     _uiState.update {
                         it.copy(
                             isBusyTool = false,
+                            rollbackHistory = history,
                             statusMessage = null,
                             errorMessage = bi("Hoàn tác thất bại: ${err.message}", "Rollback failed: ${err.message}")
                         )

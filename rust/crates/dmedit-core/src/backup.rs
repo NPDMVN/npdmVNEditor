@@ -116,9 +116,6 @@ pub fn create_backup(
 
     match write_res {
         Ok(manifest) => {
-            if target_path.exists() {
-                let _ = fs::remove_file(target_path);
-            }
             fs::rename(&tmp_path, target_path)?;
             Ok(manifest)
         }
@@ -156,6 +153,26 @@ pub fn inspect_backup(archive_path: &Path) -> Result<BackupArchiveSummary> {
         }
     }
 
+    if let Some(m) = &manifest {
+        let names: HashSet<_> = entry_names.iter().collect();
+        let mut listed = HashSet::new();
+        if m.schema_version != 2 || names.len() != entry_names.len()
+            || names.len() != m.entries.len()
+        {
+            return Err(DmeditError::Backup("Invalid v2 entry list".into()));
+        }
+        for entry in &m.entries {
+            let dir = if entry.is_shared_prefs { "shared_prefs" } else { "files" };
+            let expected = format!("{dir}/{}", sanitize_zip_path(&entry.target_relative_path)?);
+            if expected != entry.archive_path || !names.contains(&expected)
+                || !listed.insert(expected) || entry.sha256.len() != 64
+                || !entry.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                return Err(DmeditError::Backup("Inconsistent backup manifest".into()));
+            }
+        }
+    }
+
     Ok(BackupArchiveSummary {
         file_name: archive_path
             .file_name()
@@ -181,13 +198,13 @@ pub fn verify_and_read_entry(archive_path: &Path, entry_archive_path: &str) -> R
             mf.read_to_string(&mut txt)?;
             let manifest: BackupManifest =
                 serde_json::from_str(&txt).map_err(|e| DmeditError::Backup(e.to_string()))?;
-            manifest
-                .entries
-                .into_iter()
+            let entry = manifest.entries.into_iter()
                 .find(|e| e.archive_path == safe_target)
-                .map(|e| e.sha256)
+                .ok_or_else(|| DmeditError::Verification("Unlisted backup entry".into()))?;
+            Some(entry.sha256)
         }
-        Err(_) => None,
+        Err(zip::result::ZipError::FileNotFound) => None,
+        Err(e) => return Err(DmeditError::Backup(e.to_string())),
     };
 
     let mut ze = zip
@@ -222,6 +239,9 @@ pub fn verify_and_read_entries(
                 }
             }
             let bytes = verify_and_read_entry(archive_path, &entry.archive_path)?;
+            if bytes.len() as u64 != entry.size_bytes {
+                return Err(DmeditError::Verification("Backup size mismatch".into()));
+            }
             out.push((entry, bytes));
         }
     } else {
@@ -258,6 +278,8 @@ pub fn update_entry_in_archive(
     new_bytes: &[u8],
 ) -> Result<Option<BackupManifest>> {
     let safe_target = sanitize_zip_path(entry_archive_path)?;
+    // An inline edit may only replace a verified entry in an existing backup.
+    verify_and_read_entry(archive_path, &safe_target)?;
     let tmp_path = archive_path.with_extension("skdb.edit.tmp");
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
@@ -335,9 +357,6 @@ pub fn update_entry_in_archive(
 
     match res {
         Ok(manifest) => {
-            if archive_path.exists() {
-                let _ = fs::remove_file(archive_path);
-            }
             fs::rename(&tmp_path, archive_path)?;
             Ok(manifest)
         }
@@ -352,6 +371,31 @@ pub fn update_entry_in_archive(
 mod tests {
     use super::*;
     use crate::model::SanitizerConfig;
+
+    #[test]
+    fn damaged_archives_are_rejected() {
+        let path = std::env::temp_dir().join(format!("broken-{}.skdb", std::process::id()));
+        for data in [b"".as_slice(), b"PK", b"PK\x03\x04", b"invalid"] {
+            fs::write(&path, data).unwrap();
+            assert!(inspect_backup(&path).is_err());
+            assert!(verify_and_read_entries(&path, None).is_err());
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn unlisted_entries_are_not_verified_as_legacy() {
+        let path = std::env::temp_dir().join(format!("unlisted-{}.skdb", std::process::id()));
+        let mut zip = ZipWriter::new(File::create(&path).unwrap());
+        zip.start_file("files/game.data", SimpleFileOptions::default()).unwrap();
+        zip.write_all(b"abc").unwrap();
+        zip.start_file(MANIFEST_NAME, SimpleFileOptions::default()).unwrap();
+        zip.write_all(br#"{"schemaVersion":2,"appVersion":"1","gameProfileId":"test","packageName":"test","sanitized":false,"createdAtEpochMs":0,"entries":[]}"#).unwrap();
+        drop(zip.finish().unwrap());
+        assert!(inspect_backup(&path).is_err());
+        assert!(verify_and_read_entry(&path, "files/game.data").is_err());
+        fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn skdb_v2_create_verify_and_inline_edit() {

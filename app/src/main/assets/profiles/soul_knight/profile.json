@@ -6,6 +6,7 @@
   "engine": "unity",
   "packages": [
     "com.ChillyRoom.DungeonShooter",
+    "com.ChillyRoom.DungeonShooter.vn",
     "com.chillyroom.dungeonshooter.kt"
   ],
   "paths": {
