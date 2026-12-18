@@ -1,5 +1,7 @@
 # npdmVNEditor
 
+**Tải npdmVNEditor v1.4.2** · [GitHub APK](https://github.com/NPDMVN/npdmVNEditor/releases/download/v1.4.2/npdmVNEditor.apk) · [Google Drive](https://drive.google.com/file/d/1ZyfVg57xV0o-yJq1KjWhfOBYue1NF2CS/view?usp=sharing) · [MediaFire](https://www.mediafire.com/file/bvpp3m1eu58daim/npdmVNEditor_v1.4.2.apk/file)
+
 Ứng dụng hỗ trợ **chỉnh sửa và sao lưu dữ liệu Soul Knight** trên thiết bị Android đã Root hoặc giả lập **LDPlayer**. Giao diện có chế độ sáng và tối, hỗ trợ tiếng Việt và tiếng Anh. Khi màn hình đủ rộng, bảng cấu hình và các tùy chọn hiển thị cạnh nhau.
 
 - **Tác giả:** Nguyễn Phan Đức Mạnh (`© 2026`)
