@@ -3,10 +3,10 @@
   "id": "sk_escape_season_data",
   "titleEn": "Soul Knight — Escape season (escape_season_data)",
   "title": "Soul Knight — Mùa giải Đảo Điên / Escape (escape_season_data)",
-  "descriptionEn": "Edit Iron Money and storage, unlock 6 maps, 4 beacons, 41 heroes, 2 NPCs, 22 upgrades and 83 crafting blueprints in 8.8.1.",
-  "description": "Chỉnh Tiền Sắt, sức chứa Túi/Kho/Két, mở khóa 6 bản đồ, 4 trụ, 41 tướng, 2 NPC, 22 nâng cấp và 83 bản vẽ chế tạo Đảo Điên (chuẩn 8.8.1).",
+  "descriptionEn": "Edit Iron Money and storage, unlock 6 maps, 4 beacons, 41 heroes, 2 NPCs, 22 upgrades and 83 crafting blueprints in 8.9.0.",
+  "description": "Chỉnh Tiền Sắt, sức chứa Túi/Kho/Két, mở khóa 6 bản đồ, 4 trụ, 41 tướng, 2 NPC, 22 nâng cấp và 83 bản vẽ chế tạo Đảo Điên (chuẩn 8.9.0).",
   "catalogRef": "catalogs/items_vi_en.json",
-  "presetRef": "presets/full_resources_80810.json",
+  "presetRef": "presets/full_resources_80900.json",
   "sections": [
     {
       "id": "escape_currency",
@@ -115,8 +115,8 @@
     },
     {
       "id": "escape_unlocks",
-      "titleEn": "Escape unlocks (8.8.1)",
-      "title": "Mở khóa Đảo Điên (8.8.1)",
+      "titleEn": "Escape unlocks (8.9.0)",
+      "title": "Mở khóa Đảo Điên (8.9.0)",
       "fields": [
         {
           "type": "preset_action",

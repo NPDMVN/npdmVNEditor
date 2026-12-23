@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.dmedit.core.shell.requireBackupSpace
+import com.dmedit.core.shell.requireWritable
+import com.dmedit.core.shell.RestorePreview
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -50,12 +53,22 @@ internal fun BackupArchiveInfo.matchesFilter(query: String): Boolean {
     return query.trim().split(Regex("\\s+")).all { part -> fields.any { it.contains(part, true) } }
 }
 
+enum class BackupVerificationStatus {
+    UNVERIFIED,
+    VERIFIED,
+    CORRUPTED,
+    LEGACY
+}
+
 internal fun restoreMessage(count: Int, verified: Boolean) = if (verified)
     bi("Đã kiểm tra SHA-256 và khôi phục $count tệp.", "Verified SHA-256 and restored $count file(s).")
 else bi("Đã khôi phục $count tệp Legacy. Gói này không có SHA-256 để đối chiếu.",
     "Restored $count legacy file(s). No SHA-256 checksums were available.")
 
+data class PendingRestore(val archive: BackupArchiveInfo, val fingerprint: String, val preview: RestorePreview)
+
 data class BackupsUiState(
+    val pendingRestore: PendingRestore? = null,
     val isLoading: Boolean = true,
     val backupsDirPath: String = "",
     val sharedFolderPath: String? = null,
@@ -64,6 +77,8 @@ data class BackupsUiState(
     val activePackageName: String = "",
     val unreadable: List<String> = emptyList(),
     val backups: List<BackupArchiveInfo> = emptyList(),
+    val verificationStatus: Map<String, BackupVerificationStatus> = emptyMap(),
+    val verifyingPath: String? = null,
     val availableGameFiles: List<SaveFileEntry> = emptyList(),
     val hasSharedPrefs: Boolean = false,
     val statusMessage: String? = null,
@@ -86,16 +101,15 @@ class BackupsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(BackupsUiState())
     val uiState: StateFlow<BackupsUiState> = _uiState.asStateFlow()
 
-    private data class ArchiveKey(val path: String, val modified: Long, val length: Long)
-    private val metadata = java.util.concurrent.ConcurrentHashMap<ArchiveKey, BackupArchiveInfo>()
+    private val checks = mutableMapOf<String, ArchiveCheck>()
+    private val restoreLock = kotlinx.coroutines.sync.Mutex()
     private val listLock = kotlinx.coroutines.sync.Mutex()
 
     init {
-        refresh()
         viewModelScope.launch(Dispatchers.IO) {
             session.environment.collect { env ->
                 if (env != null && _uiState.value.activePackageName != env.pkg) {
-                    _uiState.update { it.copy(activePackageName = env.pkg, availableGameFiles = emptyList(), hasSharedPrefs = false) }
+                    _uiState.update { it.copy(activePackageName = env.pkg, availableGameFiles = emptyList(), hasSharedPrefs = false, pendingRestore = null) }
                 }
             }
         }
@@ -111,20 +125,18 @@ class BackupsViewModel @Inject constructor(
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         val env = session.environment()
         val dir = storagePaths.getBackupsDir()
-        val keys = mutableSetOf<ArchiveKey>()
         val unreadable = mutableListOf<String>()
         val archiveList = dir.listFiles { f -> f.isFile && f.name.endsWith(RustCoreEngine.SKDB_EXTENSION, true) }
             .orEmpty().sortedByDescending { it.lastModified() }
             .mapNotNull { file ->
-                val key = ArchiveKey(file.absolutePath, file.lastModified(), file.length())
-                keys += key
                 runCatching {
-                    metadata.getOrPut(key) {
-                        rustCore.inspectBackup(file).also { require(it.entryNames.isNotEmpty()) }
-                    }
+                    rustCore.inspectBackup(file).also { require(it.entryNames.isNotEmpty()) }
                 }.onFailure { unreadable += file.name }.getOrNull()
             }
-        metadata.keys.retainAll(keys)
+        val livePaths = archiveList.map { it.filePath }.toSet()
+        val invalidated = checks.keys.filter { it !in livePaths || !checks.getValue(it).stillMatches(File(it)) }
+        invalidated.forEach { checks.remove(it) }
+        val status = checks.mapValues { it.value.status }
         _uiState.update {
             it.copy(
                 isLoading = false,
@@ -134,8 +146,54 @@ class BackupsViewModel @Inject constructor(
                 activeProfileName = env.bundle.profile.displayName,
                 activePackageName = env.pkg,
                 unreadable = unreadable,
-                backups = archiveList
+                backups = archiveList,
+                verificationStatus = status,
+                statusMessage = it.statusMessage.takeIf { invalidated.isEmpty() }
             )
+        }
+    }
+
+    fun verifyBackupIntegrity(archive: BackupArchiveInfo) {
+        if (_uiState.value.verifyingPath != null) return
+        if (archive.manifest == null || archive.isLegacySkdb) {
+            _uiState.update { it.copy(statusMessage = bi("Legacy không có SHA-256.", "Legacy has no SHA-256.")) }
+            return
+        }
+        val path = archive.filePath
+        _uiState.update { it.copy(verifyingPath = path, errorMessage = null, statusMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            listLock.withLock {
+                val stage = File(context.cacheDir, "verify_${System.nanoTime()}").apply { mkdirs() }
+                val source = File(path)
+                checks.remove(path)
+                try {
+                    val manifest = requireNotNull(archive.manifest)
+                    val hash = source.archiveFingerprint()
+                    check(rustCore.inspectBackup(source) == archive) {
+                        bi("Gói đã thay đổi. Hãy làm mới.", "Backup changed. Refresh first.")
+                    }
+                    stage.requireBackupSpace(manifest.entries.sumOf { it.sizeBytes }, archive.entryNames.size)
+                    val verified = runCatching {
+                        val entries = rustCore.verifyAndExtractToStaging(source, null, stage)
+                        check(entries.size == archive.entryNames.size)
+                    }
+                    check(source.archiveFingerprint() == hash) {
+                        bi("Gói đã thay đổi khi kiểm tra.", "Backup changed during verification.")
+                    }
+                    val status = if (verified.isSuccess) BackupVerificationStatus.VERIFIED else BackupVerificationStatus.CORRUPTED
+                    checks[path] = ArchiveCheck(hash, status)
+                    verified.getOrThrow()
+                    _uiState.update { it.copy(statusMessage = bi(
+                        "Đã xác minh SHA-256 của ${archive.entryNames.size} tệp trong ${archive.fileName}.",
+                        "Verified SHA-256 for ${archive.entryNames.size} files in ${archive.fileName}.")) }
+                } catch (ex: Exception) {
+                    _uiState.update { it.copy(errorMessage = bi("Không thể xác minh. ", "Verification failed. ") + ex.message) }
+                } finally {
+                    stage.deleteRecursively()
+                    val status = checks.mapValues { it.value.status }
+                    _uiState.update { it.copy(verifyingPath = null, verificationStatus = status) }
+                }
+            }
         }
     }
 
@@ -143,7 +201,7 @@ class BackupsViewModel @Inject constructor(
         val env = session.environment()
         runCatching {
             check(env.root.hasRoot) { env.root.diagnosticMessage }
-            val files = session.files(env.filesDir, env.bundle.profile).getOrThrow().filterNot { it.stat.isDirectory }
+            val files = session.files(env.filesDir, env.bundle.profile, refresh = true).getOrThrow().filterNot { it.stat.isDirectory }
             val prefs = formatSyncer.resolveActualPrefsPath(env.root.activeUserId, env.pkg, env.bundle.profile)
             check(env.pkg == session.environment().pkg)
             _uiState.update {
@@ -172,6 +230,9 @@ class BackupsViewModel @Inject constructor(
                 val rootInfo = rootProber.probe()
                 check(rootInfo.hasRoot) { bi("Cần quyền Root để đọc file save tạo backup", "Root is required to read game saves.") }
 
+                val selected = s.availableGameFiles.filter { it.name in selectedFiles }
+                check(selected.size == selectedFiles.size)
+                stageDir.requireBackupSpace(selected.sumOf { it.stat.sizeBytes }, selected.size)
                 val stagedMap = LinkedHashMap<String, File>()
                 for ((idx, entry) in s.availableGameFiles.withIndex()) {
                     if (entry.name in selectedFiles) {
@@ -209,17 +270,18 @@ class BackupsViewModel @Inject constructor(
                     rawName = customName.trim().removeSuffix(RustCoreEngine.SKDB_EXTENSION),
                     fallback = defaultBase
                 )
-                val targetFile = File(storagePaths.getBackupsDir(), "$cleanBase${RustCoreEngine.SKDB_EXTENSION}")
-
-                withContext(Dispatchers.IO) {
+                val dir = storagePaths.getBackupsDir()
+                val staged = stagedMap.values.toList() + listOfNotNull(stagedPrefsFile)
+                dir.requireBackupSpace(staged.sumOf { it.length() }, staged.size)
+                val targetFile = createUniqueBackup(dir, cleanBase) { output ->
                     rustCore.createBackupFromStaging(
-                        targetFile = targetFile,
+                        targetFile = output,
                         profile = bundle.profile,
                         packageName = s.activePackageName,
                         stagedGameFiles = stagedMap,
                         sharedPrefsFileName = prefsName,
                         stagedSharedPrefsFile = stagedPrefsFile,
-                        sanitizeAccountData = sanitizeAccount,
+                        sanitizeAccountData = sanitizeAccount && stagedPrefsFile != null,
                         appVersion = context.editorVersion()
                     )
                 }
@@ -241,8 +303,8 @@ class BackupsViewModel @Inject constructor(
         }
     }
 
-    fun restoreBackup(archive: BackupArchiveInfo, selectedArchivePaths: Set<String>) {
-        if (_uiState.value.isLoading) return
+    fun previewRestore(archive: BackupArchiveInfo, selectedArchivePaths: Set<String>) {
+        if (_uiState.value.isLoading || !restoreLock.tryLock()) return
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, statusMessage = null) }
             val stageDir = File(context.cacheDir, "restore_stage_${System.nanoTime()}").apply { mkdirs() }
@@ -261,10 +323,20 @@ class BackupsViewModel @Inject constructor(
                     bi("Chuyển sang $targetPkg trước khi khôi phục.", "Switch to $targetPkg before restoring.")
                 }
 
-                val fresh = rustCore.inspectBackup(File(archive.filePath))
+                check(!archive.hasSharedEntries()) {
+                    bi("Dùng Chuyển UID để nạp bản chia sẻ.", "Use Transfer UID to import a share copy.")
+                }
+                val source = File(archive.filePath)
+                val fingerprint = source.archiveFingerprint()
+                val fresh = rustCore.inspectBackup(source)
                 check(fresh == archive) { bi("Gói đã thay đổi. Hãy làm mới.", "Backup changed. Refresh first.") }
                 fresh.requireMatchingGame(bundle.profile.id, targetPkg)
                 val target = engine.liveTarget(bundle.profile, targetPkg)
+                target.installedGameVersion.requireWritable()
+                fresh.manifest?.let { manifest ->
+                    val selected = manifest.entries.filter { it.archivePath in selectedArchivePaths }
+                    stageDir.requireBackupSpace(selected.sumOf { it.sizeBytes }, selected.size)
+                }
                 val extracted = withContext(Dispatchers.IO) {
                     rustCore.verifyAndExtractToStaging(File(archive.filePath), selectedArchivePaths, stageDir)
                 }
@@ -283,26 +355,48 @@ class BackupsViewModel @Inject constructor(
                     }
                     staged
                 }
-                val count = engine.restoreFiles(bundle.profile, target, files)
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        statusMessage = restoreMessage(count, fresh.manifest != null)
-                    )
+                val preview = engine.previewRestore(bundle.profile, target, files)
+                check(source.archiveFingerprint() == fingerprint) {
+                    bi("Gói đã thay đổi. Hãy xem lại.", "Backup changed. Review again.")
                 }
+                _uiState.update { it.copy(isLoading = false, pendingRestore = PendingRestore(archive, fingerprint, preview)) }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = bi("Khôi phục thất bại: ${e.message}", "Restore failed. ${e.message}")) }
+                _uiState.update { it.copy(isLoading = false, errorMessage = bi("Không thể xem trước. ", "Cannot preview. ") + e.message) }
             } finally {
                 stageDir.deleteRecursively()
+                restoreLock.unlock()
             }
         }
     }
 
-    fun exportToSharedFolder(archive: BackupArchiveInfo, filtered: Boolean) {
+    fun cancelRestore() = _uiState.update { it.copy(pendingRestore = null) }
+
+    fun confirmRestore(pending: PendingRestore) {
+        if (_uiState.value.pendingRestore !== pending || !restoreLock.tryLock()) return
+        _uiState.update { it.copy(isLoading = true, pendingRestore = null, statusMessage = null, errorMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val source = File(pending.archive.filePath)
+                check(source.archiveFingerprint() == pending.fingerprint && rustCore.inspectBackup(source) == pending.archive) {
+                    bi("Gói đã thay đổi. Hãy xem lại.", "Backup changed. Review again.")
+                }
+                val count = engine.applyRestore(pending.preview)
+                _uiState.update { it.copy(isLoading = false, statusMessage = restoreMessage(count, pending.archive.manifest != null)) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = bi("Khôi phục thất bại. ", "Restore failed. ") + e.message) }
+            } finally {
+                restoreLock.unlock()
+            }
+        }
+    }
+
+    fun exportToSharedFolder(archive: BackupArchiveInfo, filtered: Boolean, selectedUid: String?) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val sharedDir = File(_uiState.value.sharedFolderPath ?: "/sdcard/Pictures", "dmedit_backups")
-                sharedDir.mkdirs()
+                check(sharedDir.isDirectory || sharedDir.mkdirs()) {
+                    bi("Không tạo được thư mục chia sẻ.", "Cannot create shared folder.")
+                }
                 val source = File(archive.filePath)
                 check(rustCore.inspectBackup(source) == archive) {
                     bi("Gói đã thay đổi. Hãy làm mới.", "Backup changed. Refresh first.")
@@ -313,26 +407,39 @@ class BackupsViewModel @Inject constructor(
                         val manifest = requireNotNull(archive.manifest)
                         val profile = profileRepository.getSoulKnightBundle().profile
                         require(manifest.gameProfileId == profile.id && manifest.packageName in profile.packages)
-                        val extracted = rustCore.verifyAndExtractToStaging(source, null, stage)
-                        val files = extracted.filterNot { it.isSharedPrefs }.associate {
-                            it.targetRelativePath to File(it.extractedDiskPath)
+                        val names = manifest.entries.filterNot { it.isSharedPrefs }.map { it.targetRelativePath }
+                        val plan = sharePlan(names, selectedUid)
+                        require(plan.isNotEmpty()) { bi("Không có tệp phù hợp để chia sẻ.", "No eligible files to share.") }
+                        val selected = manifest.entries.filter { !it.isSharedPrefs && it.targetRelativePath in plan }
+                        stage.requireBackupSpace(Math.multiplyExact(selected.sumOf { it.sizeBytes }, 3L), selected.size)
+                        val extracted = rustCore.verifyAndExtractToStaging(source, selected.map { it.archivePath }.toSet(), stage)
+                        check(extracted.size == selected.size)
+                        val anonymizedFiles = LinkedHashMap<String, File>()
+                        val ids = sourceUids(names)
+                        for (item in extracted) {
+                            val original = item.targetRelativePath
+                            val shared = plan.getValue(original)
+                            val rule = requireNotNull(rustCore.matchFileRule(profile, original))
+                            val raw = File(item.extractedDiskPath).readBytes()
+                            val text = rustCore.decryptBytes(profile, rule.codec, raw).decodeToString(throwOnInvalidSequence = true)
+                            val cleaned = filteredJson(text, profile.sanitizer.jsonStripKeys, ids)
+                            val bytes = rustCore.minifyJson(cleaned).getOrThrow().toByteArray()
+                            val encoded = rustCore.encryptBytes(profile, rule.codec, bytes, raw)
+                            check(rustCore.decryptBytes(profile, rule.codec, encoded).contentEquals(bytes))
+                            anonymizedFiles[shared] = File(stage, "anon_$shared").apply { writeBytes(encoded) }
                         }
-                        require(files.isNotEmpty()) { bi("Không có tệp game để xuất.", "No game files to export.") }
-                        // Never publish the original XML, even temporarily in shared storage.
-                        val output = File(stage, "filtered_" + System.currentTimeMillis() + ".skdb")
-                        rustCore.createBackupFromStaging(output, profile, manifest.packageName, files,
+                        val output = File(stage, "shared_filtered_" + System.currentTimeMillis() + ".skdb")
+                        rustCore.createBackupFromStaging(output, profile, manifest.packageName, anonymizedFiles,
                             sanitizeAccountData = true, appVersion = context.editorVersion())
+                        val result = rustCore.inspectBackup(output)
+                        check(result.entryNames.toSet() == anonymizedFiles.keys.map { "files/$it" }.toSet())
+                        for ((name, disk) in anonymizedFiles) {
+                            check(rustCore.verifyAndReadEntry(output, "files/$name").contentEquals(disk.readBytes()))
+                        }
                         output
                     } else source
-                    val dest = File(sharedDir, file.name)
-                    check(dest.createNewFile()) { bi("Tệp đích đã tồn tại.", "Destination file already exists.") }
-                    try {
-                        file.inputStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
-                    } catch (e: Exception) {
-                        dest.delete()
-                        throw e
-                    }
-                    dest.absolutePath
+                    sharedDir.requireBackupSpace(file.length(), 1)
+                    copyNewBackup(file, sharedDir, file.nameWithoutExtension).absolutePath
                 } finally {
                     stage.deleteRecursively()
                 }
@@ -349,15 +456,16 @@ class BackupsViewModel @Inject constructor(
             runCatching {
                 val tempFile = File(context.cacheDir, "import_check_${System.nanoTime()}${RustCoreEngine.SKDB_EXTENSION}")
                 val name = "imported_${System.currentTimeMillis()}${RustCoreEngine.SKDB_EXTENSION}"
-                val dest = File(storagePaths.getBackupsDir(), name)
-                withContext(Dispatchers.IO) {
+                val dest = withContext(Dispatchers.IO) {
                     try {
                         context.contentResolver.openInputStream(uri)?.use { input ->
                             tempFile.outputStream().use { output -> input.copyTo(output) }
                         } ?: error(bi("Không đọc được tệp đã chọn", "Unable to read the selected file."))
                         val info = rustCore.inspectBackup(tempFile)
                         require(info.entryNames.isNotEmpty()) { bi("Tệp backup .skdb trống, không chứa tệp save nào", "This .skdb backup contains no save files.") }
-                        tempFile.copyTo(dest, overwrite = true)
+                        val dir = storagePaths.getBackupsDir()
+                        dir.requireBackupSpace(tempFile.length(), 1)
+                        copyNewBackup(tempFile, dir, name.removeSuffix(RustCoreEngine.SKDB_EXTENSION))
                     } finally {
                         tempFile.delete()
                     }
@@ -387,9 +495,10 @@ class BackupsViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             listLock.withLock {
                 if (File(archive.filePath).delete()) {
-                    metadata.keys.removeAll { it.path == archive.filePath }
+                    checks.remove(archive.filePath)
                     _uiState.update { state ->
-                        state.copy(backups = state.backups.filterNot { it.filePath == archive.filePath },
+                        state.copy(verificationStatus = state.verificationStatus - archive.filePath,
+                            backups = state.backups.filterNot { it.filePath == archive.filePath },
                             statusMessage = bi("Đã xóa ", "Deleted ") + archive.fileName)
                     }
                 } else {

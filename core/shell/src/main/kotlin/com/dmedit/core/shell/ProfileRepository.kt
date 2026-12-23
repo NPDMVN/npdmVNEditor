@@ -25,7 +25,17 @@ data class PresetOverrideInfo(
     val presetGroupsCount: Int = 0,
     val totalEntriesCount: Int = 0,
     val updatedAtEpochMs: Long = 0L,
-    val filePath: String = ""
+    val filePath: String = "",
+    val canUndoPrevious: Boolean = false
+)
+
+data class PresetImportPreview(
+    val validGroups: Int,
+    val addedEntries: Int,
+    val duplicateEntries: Int,
+    val skippedEntries: Int,
+    val warnings: List<String>,
+    val sanitizedPayload: JsonObject
 )
 
 data class LoadedProfileBundle(
@@ -95,9 +105,20 @@ class ProfileRepository @Inject constructor(
         return File(dir, "${safeId}_preset_override.json")
     }
 
+    fun previousPresetOverrideFile(profileId: String): File {
+        val safeId = profileId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val dir = File(context.filesDir, "preset_overrides").apply { mkdirs() }
+        return File(dir, "${safeId}_preset_override.prev.json")
+    }
+
     suspend fun getPresetOverrideInfo(profileId: String): PresetOverrideInfo = withContext(Dispatchers.IO) {
         val f = presetOverrideFile(profileId)
-        if (!f.exists()) return@withContext PresetOverrideInfo(hasOverride = false, filePath = f.absolutePath)
+        val hasPrev = previousPresetOverrideFile(profileId).isFile
+        if (!f.exists()) return@withContext PresetOverrideInfo(
+            hasOverride = false,
+            filePath = f.absolutePath,
+            canUndoPrevious = hasPrev
+        )
         val map = runCatching {
             (json.parseToJsonElement(f.readText(Charsets.UTF_8)) as? JsonObject)?.toMap()
         }.getOrNull().orEmpty()
@@ -113,25 +134,41 @@ class ProfileRepository @Inject constructor(
             presetGroupsCount = map.size,
             totalEntriesCount = totalEntries,
             updatedAtEpochMs = f.lastModified(),
-            filePath = f.absolutePath
+            filePath = f.absolutePath,
+            canUndoPrevious = hasPrev
         )
     }
+
+    suspend fun previewPresetOverrideJson(
+        profileId: String,
+        rawJson: String,
+        lang: AppLanguage = AppLocaleHolder.current
+    ): Result<PresetImportPreview> = withContext(Dispatchers.IO) {
+        runCatching {
+            val bundle = getSoulKnightBundle()
+            val base = runCatching {
+                json.parseToJsonElement(
+                    readRelativeText(bundle, SoulKnightQuickPatchEngine.SOUL_KNIGHT_PRESET_PATH)
+                ) as JsonObject
+            }.getOrNull().orEmpty()
+            val existing = runCatching {
+                val f = presetOverrideFile(profileId)
+                if (f.exists()) (json.parseToJsonElement(f.readText(Charsets.UTF_8)) as? JsonObject)?.toMap() else null
+            }.getOrNull().orEmpty()
+            validateAndPreviewPresetImport(base, existing, rawJson, lang).getOrThrow()
+        }
+    }
+
+    suspend fun applyPresetImportPreview(
+        profileId: String,
+        preview: PresetImportPreview
+    ): Result<PresetOverrideInfo> = savePresetOverrideMap(profileId, preview.sanitizedPayload.toMap())
 
     suspend fun importPresetOverrideJson(profileId: String, rawJson: String): Result<PresetOverrideInfo> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val parsed = json.parseToJsonElement(rawJson) as? JsonObject
-                    ?: error("Tệp Preset JSON phải có cấu trúc JSON object gốc { ... }")
-                require(parsed.isNotEmpty()) { "Tệp Preset JSON rỗng" }
-                val existing = runCatching {
-                    val f = presetOverrideFile(profileId)
-                    if (f.exists()) (json.parseToJsonElement(f.readText(Charsets.UTF_8)) as? JsonObject)?.toMap() else null
-                }.getOrNull().orEmpty()
-                val merged = mergePresetMaps(existing, parsed.toMap())
-                val f = presetOverrideFile(profileId)
-                f.writeText(JsonObject(merged).toString(), Charsets.UTF_8)
-                _presetRevision.value += 1L
-                getPresetOverrideInfo(profileId)
+                val preview = previewPresetOverrideJson(profileId, rawJson).getOrThrow()
+                savePresetOverrideMap(profileId, preview.sanitizedPayload.toMap()).getOrThrow()
             }
         }
 
@@ -140,13 +177,39 @@ class ProfileRepository @Inject constructor(
         newEntries: Map<String, JsonElement>
     ): Result<PresetOverrideInfo> = withContext(Dispatchers.IO) {
         runCatching {
+            val f = presetOverrideFile(profileId)
+            val prevFile = previousPresetOverrideFile(profileId)
             val existing = runCatching {
-                val f = presetOverrideFile(profileId)
                 if (f.exists()) (json.parseToJsonElement(f.readText(Charsets.UTF_8)) as? JsonObject)?.toMap() else null
             }.getOrNull().orEmpty()
+            if (f.isFile) {
+                f.copyTo(prevFile, overwrite = true)
+            } else {
+                prevFile.writeText("{}", Charsets.UTF_8)
+            }
             val merged = mergePresetMaps(existing, newEntries)
-            val f = presetOverrideFile(profileId)
             f.writeText(JsonObject(merged).toString(), Charsets.UTF_8)
+            _presetRevision.value += 1L
+            getPresetOverrideInfo(profileId)
+        }
+    }
+
+    suspend fun undoLastPresetOverride(profileId: String): Result<PresetOverrideInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            val f = presetOverrideFile(profileId)
+            val prevFile = previousPresetOverrideFile(profileId)
+            check(prevFile.isFile) {
+                bi("Không có bản preset trước đó để quay lại.", "No previous preset snapshot to restore.")
+            }
+            val prevText = prevFile.readText(Charsets.UTF_8).trim()
+            val prevObj = json.parseToJsonElement(prevText) as? JsonObject
+                ?: error(bi("Bản preset trước đó bị hỏng.", "Previous preset snapshot is corrupted."))
+            if (prevObj.isEmpty()) {
+                f.delete()
+            } else {
+                f.writeText(prevObj.toString(), Charsets.UTF_8)
+            }
+            prevFile.delete()
             _presetRevision.value += 1L
             getPresetOverrideInfo(profileId)
         }
@@ -154,6 +217,10 @@ class ProfileRepository @Inject constructor(
 
     suspend fun clearPresetOverride(profileId: String): Boolean = withContext(Dispatchers.IO) {
         val f = presetOverrideFile(profileId)
+        val prevFile = previousPresetOverrideFile(profileId)
+        if (f.isFile) {
+            f.copyTo(prevFile, overwrite = true)
+        }
         val deleted = if (f.exists()) f.delete() else false
         if (deleted) _presetRevision.value += 1L
         deleted
@@ -161,6 +228,152 @@ class ProfileRepository @Inject constructor(
 
     companion object {
         private val ARRAY_OBJECT_ID_KEYS = listOf("id", "chipName", "buildingName")
+        private val INT_MAP_GROUPS = setOf(
+            "materials_all", "seeds_all", "blueprints_modern", "token_tickets_all",
+            "special_tickets_all", "forge_weapons_all", "monsrise_monsters_all",
+            "monsrise_emblems_all", "room_objects_max", "mode_unlock_event_counts",
+            "mode_unlock_enter_times", "mode_unlock_finish_times", "mode_unlock_highest_level"
+        )
+        private val INT_ARRAY_GROUPS = setOf(
+            "hand_styles_all", "kill_effects_all", "escape_heroes_all", "monsrise_unlocked_contents_all"
+        )
+        private val STRING_ARRAY_GROUPS = setOf(
+            "item_unlock_all", "mode_unlock_recorded_events",
+            "escape_scenes_all", "escape_beacons_all", "escape_npcs_all", "escape_craft_blueprints_all"
+        )
+
+        internal fun validateAndPreviewPresetImport(
+            base: Map<String, JsonElement>,
+            currentOverride: Map<String, JsonElement>,
+            rawJson: String,
+            lang: AppLanguage = AppLocaleHolder.current
+        ): Result<PresetImportPreview> = runCatching {
+            val parser = Json { ignoreUnknownKeys = true; isLenient = true }
+            val parsed = parser.parseToJsonElement(rawJson) as? JsonObject
+                ?: error(bi("Tệp Preset JSON phải có cấu trúc đối tượng gốc { ... }.", "Preset JSON must have a root JSON object { ... }.", lang))
+            require(parsed.isNotEmpty()) { bi("Tệp Preset JSON rỗng.", "Preset JSON is empty.", lang) }
+
+            val combined = mergePresetMaps(base, currentOverride)
+            val sanitized = LinkedHashMap<String, JsonElement>()
+            val warnings = mutableListOf<String>()
+            var addedEntries = 0
+            var duplicateEntries = 0
+            var skippedEntries = 0
+
+            for ((groupKey, incoming) in parsed) {
+                val baseVal = base[groupKey]
+                if (baseVal != null) {
+                    val sameKind = (baseVal is JsonObject && incoming is JsonObject) ||
+                        (baseVal is JsonArray && incoming is JsonArray) ||
+                        (baseVal is JsonPrimitive && incoming is JsonPrimitive)
+                    require(sameKind) {
+                        bi(
+                            "Nhóm '$groupKey' sai kiểu dữ liệu so với bộ chuẩn.",
+                            "Group '$groupKey' has an incompatible JSON type.",
+                            lang
+                        )
+                    }
+                } else {
+                    warnings += bi(
+                        "Nhóm mở rộng mới '$groupKey' không nằm trong 33 nhóm chuẩn (vẫn giữ nguyên).",
+                        "Unknown group '$groupKey' is outside the 33 standard groups (kept as-is).",
+                        lang
+                    )
+                }
+
+                when (incoming) {
+                    is JsonObject -> {
+                        val existingObj = combined[groupKey] as? JsonObject
+                        val cleanObj = LinkedHashMap<String, JsonElement>()
+                        for ((k, v) in incoming) {
+                            if (groupKey == "materials_all" &&
+                                (k.equals(FISH_CHIPS_ITEM, ignoreCase = true) || SoulKnightAdvancedTools.isForbiddenServerMaterial(k))
+                            ) {
+                                skippedEntries++
+                                warnings += bi(
+                                    "Đã bỏ qua khóa nhạy cảm/bị chặn trong materials_all: $k",
+                                    "Skipped restricted/server-blocked key in materials_all: $k",
+                                    lang
+                                )
+                                continue
+                            }
+                            if (groupKey in INT_MAP_GROUPS) {
+                                val num = (v as? JsonPrimitive)?.content?.toLongOrNull()
+                                require(num != null && num >= 0L) {
+                                    bi(
+                                        "Giá trị tại $groupKey.$k phải là số nguyên không âm.",
+                                        "Value at $groupKey.$k must be a non-negative integer.",
+                                        lang
+                                    )
+                                }
+                            } else if (groupKey == "weapon_evolutions_all") {
+                                require(v is JsonObject) {
+                                    bi(
+                                        "Mục $groupKey.$k phải là đối tượng JSON.",
+                                        "Entry $groupKey.$k must be a JSON object.",
+                                        lang
+                                    )
+                                }
+                            }
+                            cleanObj[k] = v
+                            if (existingObj?.containsKey(k) == true) duplicateEntries++ else addedEntries++
+                        }
+                        if (cleanObj.isNotEmpty()) sanitized[groupKey] = JsonObject(cleanObj)
+                    }
+                    is JsonArray -> {
+                        val existingArr = combined[groupKey] as? JsonArray
+                        val idKey = detectArrayObjectKey(existingArr ?: JsonArray(emptyList()), incoming)
+                        val existingIds = if (idKey != null && existingArr != null) {
+                            existingArr.mapNotNull { (it as? JsonObject)?.get(idKey) }.toSet()
+                        } else emptySet()
+                        val cleanArr = mutableListOf<JsonElement>()
+                        for (el in incoming) {
+                            when {
+                                groupKey in INT_ARRAY_GROUPS -> require((el as? JsonPrimitive)?.content?.toIntOrNull() != null) {
+                                    bi("Phần tử trong $groupKey phải là số nguyên.", "Entries in $groupKey must be integers.", lang)
+                                }
+                                groupKey in STRING_ARRAY_GROUPS -> require(el is JsonPrimitive && el.isString) {
+                                    bi("Phần tử trong $groupKey phải là chuỗi văn bản.", "Entries in $groupKey must be strings.", lang)
+                                }
+                                groupKey == "mythic_weapons_all" -> {
+                                    val o = el as? JsonObject
+                                    val id = (o?.get("id") as? JsonPrimitive)?.content?.toIntOrNull()
+                                    val lvl = (o?.get("level") as? JsonPrimitive)?.content?.toIntOrNull()
+                                    require(id != null && id >= 0 && lvl != null && lvl in 1..3) {
+                                        bi("Mục trong mythic_weapons_all phải có id ≥ 0 và level 1..3.", "Entries in mythic_weapons_all need id ≥ 0 and level 1..3.", lang)
+                                    }
+                                }
+                            }
+                            cleanArr += el
+                            val isDup = if (idKey != null) {
+                                (el as? JsonObject)?.get(idKey)?.let { it in existingIds } == true
+                            } else {
+                                existingArr?.contains(el) == true
+                            }
+                            if (isDup) duplicateEntries++ else addedEntries++
+                        }
+                        if (cleanArr.isNotEmpty()) sanitized[groupKey] = JsonArray(cleanArr)
+                    }
+                    else -> {
+                        sanitized[groupKey] = incoming
+                        if (combined.containsKey(groupKey)) duplicateEntries++ else addedEntries++
+                    }
+                }
+            }
+
+            require(sanitized.isNotEmpty()) {
+                bi("Không có nhóm hợp lệ nào để gộp sau khi lọc.", "No valid preset groups remained after filtering.", lang)
+            }
+
+            PresetImportPreview(
+                validGroups = sanitized.size,
+                addedEntries = addedEntries,
+                duplicateEntries = duplicateEntries,
+                skippedEntries = skippedEntries,
+                warnings = warnings,
+                sanitizedPayload = JsonObject(sanitized)
+            )
+        }
 
         internal fun mergePresetMaps(
             base: Map<String, JsonElement>,

@@ -29,17 +29,32 @@ class BundledProfileTest {
     }
 
     @Test fun countsAndCatalogMatchPreset() {
-        val preset = read(dir.resolve("presets/full_resources_80810.json")).jsonObject
+        val profile = read(dir.resolve("profile.json")).jsonObject
+        assertEquals(JsonPrimitive("8.9.0"), profile["supportedGameVersion"])
+        assertEquals(listOf(JsonPrimitive(80900)), profile["supportedVersionCodes"]?.jsonArray?.toList())
+
+        val preset = read(dir.resolve("presets/full_resources_80900.json")).jsonObject
         val items = read(dir.resolve("catalogs/items_vi_en.json")).jsonObject.getValue("items").jsonObject
         assertEquals(33, preset.size)
         assertEquals(1083, preset.getValue("forge_weapons_all").jsonObject.size)
+        assertEquals(294, preset.getValue("blueprints_modern").jsonObject.size)
+        assertEquals(294, preset.getValue("blueprints_legacy").jsonObject.size)
+        val evolutions = preset.getValue("weapon_evolutions_all").jsonObject
+        assertEquals(190, evolutions.size)
+        for (w in listOf("weapon_012", "weapon_075", "weapon_103", "weapon_116", "weapon_176", "weapon_182", "weapon_198", "weapon_300")) {
+            assertTrue("Missing 8.9.0 weapon evolution $w", w in evolutions)
+        }
+        val w270Skins = evolutions.getValue("weapon_270").jsonObject.getValue("UnlockedSkins").jsonArray
+        assertTrue(JsonPrimitive("weapon_270_s_2") in w270Skins)
+
         val materials = preset.getValue("materials_all").jsonObject.keys
-        assertEquals(147, materials.size)
-        assertEquals(145, materials.count(::isBulkMaterial))
+        assertEquals(151, materials.size)
+        assertEquals(149, materials.count(::isBulkMaterial))
         val seeds = preset.getValue("seeds_all").jsonObject.keys
         assertEquals(47, seeds.size)
         assertTrue(items.keys.containsAll(materials + seeds))
-        assertEquals(58, items.values.count { it.jsonObject["category"] == JsonPrimitive("pet") })
+        assertEquals(59, items.values.count { it.jsonObject["category"] == JsonPrimitive("pet") })
+        assertTrue("MuscleReindeer" in items)
     }
 
     @Test fun formLimitsMatchCurrencyWarningsAndArenaCaps() {

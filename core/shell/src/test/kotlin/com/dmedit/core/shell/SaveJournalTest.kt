@@ -53,6 +53,53 @@ class SaveJournalTest {
         }
     }
 
+    @Test fun restorePreviewIncludesSynchronizedXmlAndKeepsDiskUntouched() = runTest {
+        val f = Fixture()
+        val draft = f.plan()
+        val same = "/files/statistic_111_.data"
+        f.disk[same] = byteArrayOf(8)
+        draft.put(same, byteArrayOf(8))
+        val plan = RestorePreview(draft, setOf(game, created, same))
+        assertEquals(listOf("game.data", "playerprefs.xml"), plan.overwritten)
+        assertEquals(listOf(File(created).name), plan.created)
+        assertEquals(listOf(File(same).name), plan.unchanged)
+        assertTrue(f.writes.isEmpty())
+        assertArrayEquals("old".toByteArray(), f.disk[game])
+        f.disk[game] = "changed".toByteArray()
+        assertTrue(runCatching { f.journal().commit(plan.draft, "restore") }.isFailure)
+        assertTrue(f.writes.isEmpty())
+    }
+
+    @Test fun upgradeBetweenValidationAndWritingStopsAllChanges() = runTest {
+        val f = Fixture()
+        var version = 80900L
+        val action = runCatching {
+            f.journal().commit(f.plan(), "restore") {
+                evaluateGameCompatibility("8.9.0", version, "8.9.0", listOf(80900L)).requireWritable()
+                version = 81000L
+            }
+        }
+        assertTrue(action.isFailure)
+        assertTrue(f.writes.isEmpty())
+        f.assertRestored()
+    }
+
+    @Test fun writePermissionRequiresExactVersionAndCode() {
+        fun version(name: String?, code: Long?) = evaluateGameCompatibility(name, code, "8.9.0", listOf(80900L))
+        version("8.9.0", 80900L).requireWritable()
+        for (v in listOf(version(null, null), version("8.9.0", 0), version("8.9.1", 80900),
+            version("8.8.1", 80810), version("8.9.1", 80901), version(null, 80900)))
+            assertTrue(runCatching { v.requireWritable() }.isFailure)
+    }
+
+    @Test fun storageWarningBeforeBackupCanBeRetried() {
+        val need = backupSpaceRequired(2000000, 4)
+        val dir = temp.newFolder()
+        assertTrue(runCatching { dir.requireBackupSpace(2000000, 4, need - 1) }.isFailure)
+        dir.requireBackupSpace(2000000, 4, need)
+        assertTrue(runCatching { backupSpaceRequired(Long.MAX_VALUE, 1) }.isFailure)
+    }
+
     @Test fun exceptionAtEachWriteReversesOnlyTheAttemptedChanges() = runTest {
         for (n in 1..3) {
             val f = Fixture()

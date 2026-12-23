@@ -1,329 +1,1625 @@
 {
   "id": "sk_items_vi_en",
   "items": {
-    "pet:Robot": {"nameVi":"Thú máy (Robot)","nameEn":"Robot pet","category":"pet"},
-    "plant_blackrose_seed": {"nameVi":"Hạt Hồng đen","nameEn":"Blackrose Seed","category":"seed"},
-    "plant_clivia_seed": {"nameVi":"Hạt Lan quân tử","nameEn":"Clivia Seed","category":"seed"},
-    "plant_datura_seed": {"nameVi":"Hạt Cà độc dược","nameEn":"Datura Seed","category":"seed"},
-    "plant_defend_flower_seed": {"nameVi":"Hạt Hoa phòng thủ","nameEn":"Defend Flower Seed","category":"seed"},
-    "plant_eator_seed": {"nameVi":"Hạt Cây ăn thịt","nameEn":"Eator Seed","category":"seed"},
-    "plant_firecracker_seed": {"nameVi":"Hạt Pháo","nameEn":"Firecracker Seed","category":"seed"},
-    "plant_flatpeach_seed": {"nameVi":"Hạt Đào tiên","nameEn":"Flatpeach Seed","category":"seed"},
-    "plant_ginseng_seed": {"nameVi":"Hạt Nhân sâm","nameEn":"Ginseng Seed","category":"seed"},
-    "plant_icepear_seed": {"nameVi":"Hạt Lê băng","nameEn":"Icepear Seed","category":"seed"},
-    "plant_lithiumflower_seed": {"nameVi":"Hạt Hoa lithium","nameEn":"Lithiumflower Seed","category":"seed"},
-    "plant_lycoris_seed": {"nameVi":"Hạt Bỉ ngạn","nameEn":"Lycoris Seed","category":"seed"},
-    "plant_monotropa_seed": {"nameVi":"Hạt Thủy tinh lan","nameEn":"Monotropa Seed","category":"seed"},
-    "plant_mushroom_seed": {"nameVi":"Hạt Nấm","nameEn":"Mushroom Seed","category":"seed"},
-    "plant_nepenthes_seed": {"nameVi":"Hạt Nắp ấm","nameEn":"Nepenthes Seed","category":"seed"},
-    "plant_qilixiang_seed": {"nameVi":"Hạt Nguyệt quế","nameEn":"Qilixiang Seed","category":"seed"},
-    "plant_radar_seed": {"nameVi":"Hạt Ra-đa","nameEn":"Radar Seed","category":"seed"},
-    "plant_roselle_seed": {"nameVi":"Hạt Bụp giấm","nameEn":"Roselle Seed","category":"seed"},
-    "plant_shallot_seed": {"nameVi":"Hạt Hành tím","nameEn":"Shallot Seed","category":"seed"},
-    "plant_silver_poplar_seed": {"nameVi":"Hạt Dương bạc","nameEn":"Silver Poplar Seed","category":"seed"},
-    "plant_strange_flower_seed": {"nameVi":"Hạt Hoa lạ","nameEn":"Strange Flower Seed","category":"seed"},
-    "plant_tree_seed": {"nameVi":"Hạt Cây","nameEn":"Tree Seed","category":"seed"},
-    "plant_trumpet_seed": {"nameVi":"Hạt Hoa loa kèn","nameEn":"Trumpet Seed","category":"seed"},
-    "plant_vine_seed": {"nameVi":"Hạt Dây leo","nameEn":"Vine Seed","category":"seed"},
-    "plant_xmas_seed": {"nameVi":"Hạt Cây Giáng sinh","nameEn":"Xmas Seed","category":"seed"},
-    "plant_zongzi_seed": {"nameVi":"Hạt Bánh ú","nameEn":"Zongzi Seed","category":"seed"},
-    "material_c17_book_1": {"nameVi":"Trang sách C 17 #1","nameEn":"Book page C 17 #1","category":"fragment"},
-    "material_c17_book_2": {"nameVi":"Trang sách C 17 #2","nameEn":"Book page C 17 #2","category":"fragment"},
-    "material_c18_book_1": {"nameVi":"Trang sách C 18 #1","nameEn":"Book page C 18 #1","category":"fragment"},
-    "material_c18_book_2": {"nameVi":"Trang sách C 18 #2","nameEn":"Book page C 18 #2","category":"fragment"},
-    "material_c20_book_1": {"nameVi":"Trang sách C 20 #1","nameEn":"Book page C 20 #1","category":"fragment"},
-    "material_c20_book_2": {"nameVi":"Trang sách C 20 #2","nameEn":"Book page C 20 #2","category":"fragment"},
-    "material_c21_book_1": {"nameVi":"Trang sách C 21 #1","nameEn":"Book page C 21 #1","category":"fragment"},
-    "material_c21_book_2": {"nameVi":"Trang sách C 21 #2","nameEn":"Book page C 21 #2","category":"fragment"},
-    "material_generic_weapon_fragment_0": {"nameVi":"Mảnh vũ khí 0","nameEn":"Weapon fragment 0","category":"fragment"},
-    "material_generic_weapon_fragment_1": {"nameVi":"Mảnh vũ khí 1","nameEn":"Weapon fragment 1","category":"fragment"},
-    "material_generic_weapon_fragment_2": {"nameVi":"Mảnh vũ khí 2","nameEn":"Weapon fragment 2","category":"fragment"},
-    "material_generic_weapon_fragment_3": {"nameVi":"Mảnh vũ khí 3","nameEn":"Weapon fragment 3","category":"fragment"},
-    "material_generic_weapon_fragment_4": {"nameVi":"Mảnh vũ khí 4","nameEn":"Weapon fragment 4","category":"fragment"},
-    "material_generic_weapon_fragment_5": {"nameVi":"Mảnh vũ khí 5","nameEn":"Weapon fragment 5","category":"fragment"},
-    "material_skill_Druid_1": {"nameVi":"Mảnh kỹ năng Druid 1","nameEn":"Skill fragment Druid 1","category":"fragment"},
-    "material_skill_Officer_2": {"nameVi":"Mảnh kỹ năng Officer 2","nameEn":"Skill fragment Officer 2","category":"fragment"},
-    "material_skill_Paladin_2": {"nameVi":"Mảnh kỹ năng Paladin 2","nameEn":"Skill fragment Paladin 2","category":"fragment"},
-    "material_skill_Priest_1": {"nameVi":"Mảnh kỹ năng Priest 1","nameEn":"Skill fragment Priest 1","category":"fragment"},
-    "material_skill_Viking_2": {"nameVi":"Mảnh kỹ năng Viking 2","nameEn":"Skill fragment Viking 2","category":"fragment"},
-    "material_skill_Warlock_1": {"nameVi":"Mảnh kỹ năng Warlock 1","nameEn":"Skill fragment Warlock 1","category":"fragment"},
-    "material_skin_fragment_boss01": {"nameVi":"Mảnh trang phục Boss01","nameEn":"Skin fragment Boss01","category":"fragment"},
-    "material_skin_fragment_boss02": {"nameVi":"Mảnh trang phục Boss02","nameEn":"Skin fragment Boss02","category":"fragment"},
-    "material_skin_fragment_boss07": {"nameVi":"Mảnh trang phục Boss07","nameEn":"Skin fragment Boss07","category":"fragment"},
-    "material_skin_fragment_boss08": {"nameVi":"Mảnh trang phục Boss08","nameEn":"Skin fragment Boss08","category":"fragment"},
-    "material_skin_fragment_boss10": {"nameVi":"Mảnh trang phục Boss10","nameEn":"Skin fragment Boss10","category":"fragment"},
-    "material_skin_fragment_boss15": {"nameVi":"Mảnh trang phục Boss15","nameEn":"Skin fragment Boss15","category":"fragment"},
-    "material_skin_fragment_boss16": {"nameVi":"Mảnh trang phục Boss16","nameEn":"Skin fragment Boss16","category":"fragment"},
-    "material_skin_fragment_boss18": {"nameVi":"Mảnh trang phục Boss18","nameEn":"Skin fragment Boss18","category":"fragment"},
-    "material_skin_fragment_boss19": {"nameVi":"Mảnh trang phục Boss19","nameEn":"Skin fragment Boss19","category":"fragment"},
-    "material_skin_fragment_boss23": {"nameVi":"Mảnh trang phục Boss23","nameEn":"Skin fragment Boss23","category":"fragment"},
-    "material_skin_fragment_boss30": {"nameVi":"Mảnh trang phục Boss30","nameEn":"Skin fragment Boss30","category":"fragment"},
-    "material_skin_fragment_c0_s20": {"nameVi":"Mảnh trang phục C0 S20","nameEn":"Skin fragment C0 S20","category":"fragment"},
-    "material_skin_fragment_c12_s06": {"nameVi":"Mảnh trang phục C12 S06","nameEn":"Skin fragment C12 S06","category":"fragment"},
-    "material_skin_fragment_c12_s12": {"nameVi":"Mảnh trang phục C12 S12","nameEn":"Skin fragment C12 S12","category":"fragment"},
-    "material_skin_fragment_c12_s6": {"nameVi":"Mảnh trang phục C12 S6","nameEn":"Skin fragment C12 S6","category":"fragment"},
-    "material_skin_fragment_c13_s19": {"nameVi":"Mảnh trang phục C13 S19","nameEn":"Skin fragment C13 S19","category":"fragment"},
-    "material_skin_fragment_c14_s13": {"nameVi":"Mảnh trang phục C14 S13","nameEn":"Skin fragment C14 S13","category":"fragment"},
-    "material_skin_fragment_c14_s6": {"nameVi":"Mảnh trang phục C14 S6","nameEn":"Skin fragment C14 S6","category":"fragment"},
-    "material_skin_fragment_c16_s14": {"nameVi":"Mảnh trang phục C16 S14","nameEn":"Skin fragment C16 S14","category":"fragment"},
-    "material_skin_fragment_c16_s6": {"nameVi":"Mảnh trang phục C16 S6","nameEn":"Skin fragment C16 S6","category":"fragment"},
-    "material_skin_fragment_c1_s18": {"nameVi":"Mảnh trang phục C1 S18","nameEn":"Skin fragment C1 S18","category":"fragment"},
-    "material_skin_fragment_c1_s25": {"nameVi":"Mảnh trang phục C1 S25","nameEn":"Skin fragment C1 S25","category":"fragment"},
-    "material_skin_fragment_c25_s4": {"nameVi":"Mảnh trang phục C25 S4","nameEn":"Skin fragment C25 S4","category":"fragment"},
-    "material_skin_fragment_c26_s7": {"nameVi":"Mảnh trang phục C26 S7","nameEn":"Skin fragment C26 S7","category":"fragment"},
-    "material_skin_fragment_c29_s4": {"nameVi":"Mảnh trang phục C29 S4","nameEn":"Skin fragment C29 S4","category":"fragment"},
-    "material_skin_fragment_c3_s23": {"nameVi":"Mảnh trang phục C3 S23","nameEn":"Skin fragment C3 S23","category":"fragment"},
-    "material_skin_fragment_c4_s14": {"nameVi":"Mảnh trang phục C4 S14","nameEn":"Skin fragment C4 S14","category":"fragment"},
-    "material_skin_fragment_c5_s26": {"nameVi":"Mảnh trang phục C5 S26","nameEn":"Skin fragment C5 S26","category":"fragment"},
-    "material_skin_fragment_c5_s8": {"nameVi":"Mảnh trang phục C5 S8","nameEn":"Skin fragment C5 S8","category":"fragment"},
-    "material_skin_fragment_c7_s12": {"nameVi":"Mảnh trang phục C7 S12","nameEn":"Skin fragment C7 S12","category":"fragment"},
-    "material_skin_fragment_c7_s22": {"nameVi":"Mảnh trang phục C7 S22","nameEn":"Skin fragment C7 S22","category":"fragment"},
-    "material_skin_fragment_c9_s22": {"nameVi":"Mảnh trang phục C9 S22","nameEn":"Skin fragment C9 S22","category":"fragment"},
-    "material_skin_fragment_flag": {"nameVi":"Mảnh trang phục Flag","nameEn":"Skin fragment Flag","category":"fragment"},
-    "material_skin_fragment_law": {"nameVi":"Mảnh trang phục Law","nameEn":"Skin fragment Law","category":"fragment"},
-    "material_skin_fragment_shop": {"nameVi":"Mảnh trang phục Shop","nameEn":"Skin fragment Shop","category":"fragment"},
-    "material_tape_airbender_16": {"nameVi":"Băng nhạc Airbender 16","nameEn":"Music tape Airbender 16","category":"tape"},
-    "material_tape_alien": {"nameVi":"Băng nhạc Alien","nameEn":"Music tape Alien","category":"tape"},
-    "material_tape_assassin_27": {"nameVi":"Băng nhạc Assassin 27","nameEn":"Music tape Assassin 27","category":"tape"},
-    "material_tape_aurora": {"nameVi":"Băng nhạc Aurora","nameEn":"Music tape Aurora","category":"tape"},
-    "material_tape_aurora_wrong_version": {"nameVi":"Băng nhạc Aurora Wrong Version","nameEn":"Music tape Aurora Wrong Version","category":"tape"},
-    "material_tape_bgm_multi_room_skin_17": {"nameVi":"Băng nhạc Bgm Multi Room Skin 17","nameEn":"Music tape Bgm Multi Room Skin 17","category":"tape"},
-    "material_tape_boss1": {"nameVi":"Băng nhạc Boss1","nameEn":"Music tape Boss1","category":"tape"},
-    "material_tape_boss2": {"nameVi":"Băng nhạc Boss2","nameEn":"Music tape Boss2","category":"tape"},
-    "material_tape_boss3": {"nameVi":"Băng nhạc Boss3","nameEn":"Music tape Boss3","category":"tape"},
-    "material_tape_boss4": {"nameVi":"Băng nhạc Boss4","nameEn":"Music tape Boss4","category":"tape"},
-    "material_tape_boss_void": {"nameVi":"Băng nhạc Boss Void","nameEn":"Music tape Boss Void","category":"tape"},
-    "material_tape_boss_void_origin": {"nameVi":"Băng nhạc Boss Void Origin","nameEn":"Music tape Boss Void Origin","category":"tape"},
-    "material_tape_castle": {"nameVi":"Băng nhạc Castle","nameEn":"Music tape Castle","category":"tape"},
-    "material_tape_chess": {"nameVi":"Băng nhạc Chess","nameEn":"Music tape Chess","category":"tape"},
-    "material_tape_civilization": {"nameVi":"Băng nhạc Civilization","nameEn":"Music tape Civilization","category":"tape"},
-    "material_tape_dark": {"nameVi":"Băng nhạc Dark","nameEn":"Music tape Dark","category":"tape"},
-    "material_tape_defence": {"nameVi":"Băng nhạc Defence","nameEn":"Music tape Defence","category":"tape"},
-    "material_tape_doctor_6": {"nameVi":"Băng nhạc Doctor 6","nameEn":"Music tape Doctor 6","category":"tape"},
-    "material_tape_dragon_boy": {"nameVi":"Băng nhạc Dragon Boy","nameEn":"Music tape Dragon Boy","category":"tape"},
-    "material_tape_easter": {"nameVi":"Băng nhạc Easter","nameEn":"Music tape Easter","category":"tape"},
-    "material_tape_elves_17": {"nameVi":"Băng nhạc Elves 17","nameEn":"Music tape Elves 17","category":"tape"},
-    "material_tape_end_temple": {"nameVi":"Băng nhạc End Temple","nameEn":"Music tape End Temple","category":"tape"},
-    "material_tape_forest": {"nameVi":"Băng nhạc Forest","nameEn":"Music tape Forest","category":"tape"},
-    "material_tape_four_seasons": {"nameVi":"Băng nhạc Four Seasons","nameEn":"Music tape Four Seasons","category":"tape"},
-    "material_tape_grave": {"nameVi":"Băng nhạc Grave","nameEn":"Music tape Grave","category":"tape"},
-    "material_tape_graveyard": {"nameVi":"Băng nhạc Graveyard","nameEn":"Music tape Graveyard","category":"tape"},
-    "material_tape_hall": {"nameVi":"Băng nhạc Hall","nameEn":"Music tape Hall","category":"tape"},
-    "material_tape_hall_cny": {"nameVi":"Băng nhạc Hall Cny","nameEn":"Music tape Hall Cny","category":"tape"},
-    "material_tape_halloween": {"nameVi":"Băng nhạc Halloween","nameEn":"Music tape Halloween","category":"tape"},
-    "material_tape_heroBall": {"nameVi":"Băng nhạc HeroBall","nameEn":"Music tape HeroBall","category":"tape"},
-    "material_tape_ice": {"nameVi":"Băng nhạc Ice","nameEn":"Music tape Ice","category":"tape"},
-    "material_tape_icecave": {"nameVi":"Băng nhạc Icecave","nameEn":"Music tape Icecave","category":"tape"},
-    "material_tape_irontide_multiroom": {"nameVi":"Băng nhạc Irontide Multiroom","nameEn":"Music tape Irontide Multiroom","category":"tape"},
-    "material_tape_island": {"nameVi":"Băng nhạc Island","nameEn":"Music tape Island","category":"tape"},
-    "material_tape_joker_7": {"nameVi":"Băng nhạc Joker 7","nameEn":"Music tape Joker 7","category":"tape"},
-    "material_tape_level_2g": {"nameVi":"Băng nhạc Level 2g","nameEn":"Music tape Level 2g","category":"tape"},
-    "material_tape_level_4g": {"nameVi":"Băng nhạc Level 4g","nameEn":"Music tape Level 4g","category":"tape"},
-    "material_tape_mecha": {"nameVi":"Băng nhạc Mecha","nameEn":"Music tape Mecha","category":"tape"},
-    "material_tape_monster": {"nameVi":"Băng nhạc Monster","nameEn":"Music tape Monster","category":"tape"},
-    "material_tape_mythology": {"nameVi":"Băng nhạc Mythology","nameEn":"Music tape Mythology","category":"tape"},
-    "material_tape_necromancer_16": {"nameVi":"Băng nhạc Necromancer 16","nameEn":"Music tape Necromancer 16","category":"tape"},
-    "material_tape_neon": {"nameVi":"Băng nhạc Neon","nameEn":"Music tape Neon","category":"tape"},
-    "material_tape_ninja_6": {"nameVi":"Băng nhạc Ninja 6","nameEn":"Music tape Ninja 6","category":"tape"},
-    "material_tape_opera": {"nameVi":"Băng nhạc Opera","nameEn":"Music tape Opera","category":"tape"},
-    "material_tape_party": {"nameVi":"Băng nhạc Party","nameEn":"Music tape Party","category":"tape"},
-    "material_tape_rock_girl": {"nameVi":"Băng nhạc Rock Girl","nameEn":"Music tape Rock Girl","category":"tape"},
-    "material_tape_ruins": {"nameVi":"Băng nhạc Ruins","nameEn":"Music tape Ruins","category":"tape"},
-    "material_tape_stars": {"nameVi":"Băng nhạc Stars","nameEn":"Music tape Stars","category":"tape"},
-    "material_tape_stronghold_wave": {"nameVi":"Băng nhạc Stronghold Wave","nameEn":"Music tape Stronghold Wave","category":"tape"},
-    "material_tape_summer": {"nameVi":"Băng nhạc Summer","nameEn":"Music tape Summer","category":"tape"},
-    "material_tape_swamp": {"nameVi":"Băng nhạc Swamp","nameEn":"Music tape Swamp","category":"tape"},
-    "material_tape_sword_master_4": {"nameVi":"Băng nhạc Sword Master 4","nameEn":"Music tape Sword Master 4","category":"tape"},
-    "material_tape_thunderstorm": {"nameVi":"Băng nhạc Thunderstorm","nameEn":"Music tape Thunderstorm","category":"tape"},
-    "material_tape_unrivaled_archenemy": {"nameVi":"Băng nhạc Unrivaled Archenemy","nameEn":"Music tape Unrivaled Archenemy","category":"tape"},
-    "material_tape_volcano": {"nameVi":"Băng nhạc Volcano","nameEn":"Music tape Volcano","category":"tape"},
-    "material_tape_warliege_12": {"nameVi":"Băng nhạc Warliege 12","nameEn":"Music tape Warliege 12","category":"tape"},
-    "material_tape_warlock_16": {"nameVi":"Băng nhạc Warlock 16","nameEn":"Music tape Warlock 16","category":"tape"},
-    "material_tape_zhuazhua": {"nameVi":"Băng nhạc Zhuazhua","nameEn":"Music tape Zhuazhua","category":"tape"},
-    "material_zongzi_leaf_basic": {"nameVi":"Lá gói bánh Basic","nameEn":"Zongzi leaf Basic","category":"material"},
-    "material_zongzi_leaf_fire": {"nameVi":"Lá gói bánh Fire","nameEn":"Zongzi leaf Fire","category":"material"},
-    "material_zongzi_leaf_guard": {"nameVi":"Lá gói bánh Guard","nameEn":"Zongzi leaf Guard","category":"material"},
-    "material_zongzi_leaf_thunder": {"nameVi":"Lá gói bánh Thunder","nameEn":"Zongzi leaf Thunder","category":"material"},
-    "material_zongzi_leaf_wind": {"nameVi":"Lá gói bánh Wind","nameEn":"Zongzi leaf Wind","category":"material"},
-    "Knight": { "nameVi": "Hiệp sĩ (Knight)", "nameEn": "Knight", "category": "hero" },
-    "Ranger": { "nameVi": "Du hiệp (Rogue)", "nameEn": "Rogue", "category": "hero" },
-    "Mage": { "nameVi": "Pháp sư (Witch / Mage)", "nameEn": "Witch", "category": "hero" },
-    "Assassin": { "nameVi": "Sát thủ (Assassin)", "nameEn": "Assassin", "category": "hero" },
-    "Alchemist": { "nameVi": "Nhà giả kim (Alchemist)", "nameEn": "Alchemist", "category": "hero" },
-    "Engineer": { "nameVi": "Kỹ sư (Engineer)", "nameEn": "Engineer", "category": "hero" },
-    "Vampire": { "nameVi": "Ma cà rồng (Vampire)", "nameEn": "Vampire", "category": "hero" },
-    "Paladin": { "nameVi": "Hiệp sĩ Thánh (Paladin)", "nameEn": "Paladin", "category": "hero" },
-    "Elves": { "nameVi": "Tiên tộc (Elf)", "nameEn": "Elf", "category": "hero" },
-    "Werewolf": { "nameVi": "Người sói (Werewolf)", "nameEn": "Werewolf", "category": "hero" },
-    "Priest": { "nameVi": "Tu sĩ (Priestess)", "nameEn": "Priestess", "category": "hero" },
-    "Druid": { "nameVi": "Thầy tế rừng (Druid)", "nameEn": "Druid", "category": "hero" },
-    "Robot": { "nameVi": "Người máy (Robot)", "nameEn": "Robot", "category": "hero" },
-    "Viking": { "nameVi": "Cuồng chiến (Berserker)", "nameEn": "Berserker", "category": "hero" },
-    "Necromancer": { "nameVi": "Tử linh sư (Necromancer)", "nameEn": "Necromancer", "category": "hero" },
-    "Officer": { "nameVi": "Sĩ quan (Officer)", "nameEn": "Officer", "category": "hero" },
-    "Taoist": { "nameVi": "Đạo sĩ (Taoist)", "nameEn": "Taoist", "category": "hero" },
-    "Transcendent": { "nameVi": "Siêu giới giả (Inter-dimension Traveler)", "nameEn": "Inter-dimension Traveler", "category": "hero" },
-    "Envoy": { "nameVi": "Sứ giả Nguyên tố (Element Envoy)", "nameEn": "Element Envoy", "category": "hero" },
-    "Beheaded": { "nameVi": "Kẻ không đầu (The Beheaded)", "nameEn": "The Beheaded", "category": "hero" },
-    "Ninja": { "nameVi": "Ninja Không thời gian (Time Traveling Ninja)", "nameEn": "Time Traveling Ninja", "category": "hero" },
-    "SpecialForces": { "nameVi": "Đặc nhiệm (Special Forces)", "nameEn": "Special Forces", "category": "hero" },
-    "Airbender": { "nameVi": "Khí công sư (Airbender)", "nameEn": "Airbender", "category": "hero" },
-    "Warlock": { "nameVi": "Ác ma sư (Demonmancer)", "nameEn": "Demonmancer", "category": "hero" },
-    "Miner": { "nameVi": "Thợ mỏ (Miner)", "nameEn": "Miner", "category": "hero" },
-    "TrapMaster": { "nameVi": "Bậc thầy bẫy (Trap Master)", "nameEn": "Trap Master", "category": "hero" },
-    "CostumePrince": { "nameVi": "Hoàng tử hóa trang (Costume Prince)", "nameEn": "Costume Prince", "category": "hero" },
-    "Doctor": { "nameVi": "Nhà vật lý (Physicist)", "nameEn": "Physicist", "category": "hero" },
-    "SwordMaster": { "nameVi": "Kiếm thánh (Sword Master)", "nameEn": "Sword Master", "category": "hero" },
-    "Lancer": { "nameVi": "Thương thủ (Lancer)", "nameEn": "Lancer", "category": "hero" },
-    "Warliege": { "nameVi": "Chiến tướng (Warliege)", "nameEn": "Warliege", "category": "hero" },
-    "ArcaneKnight": { "nameVi": "Hiệp sĩ Bí ẩn (Arcane Knight)", "nameEn": "Arcane Knight", "category": "hero" },
-    "Astrologist": { "nameVi": "Chiêm tinh gia (Astromancer)", "nameEn": "Astromancer", "category": "hero" },
-    "Fighter": { "nameVi": "Võ sĩ (Fighter)", "nameEn": "Fighter", "category": "hero" },
-    "Joker": { "nameVi": "Ảo thuật gia (Trickster / Joker)", "nameEn": "Trickster", "category": "hero" },
-    "Bard": { "nameVi": "Thi sĩ (Bard)", "nameEn": "Bard", "category": "hero" },
-    "Shooter": { "nameVi": "Xạ thủ (Gunner)", "nameEn": "Gunner", "category": "hero" },
-    "AiGirl": { "nameVi": "Nữ cơ giới (Machina / AiGirl)", "nameEn": "Machina", "category": "hero" },
-    "Captain": { "nameVi": "Thuyền trưởng (Captain)", "nameEn": "Captain", "category": "hero" },
-    "YinYang": { "nameVi": "Âm Dương sư (YinYang)", "nameEn": "YinYang", "category": "hero" },
-    "GunsExpert": { "nameVi": "Chuyên gia súng đạn (GunsExpert)", "nameEn": "GunsExpert", "category": "hero" },
-    "LadyChef": { "nameVi": "Nữ đầu bếp (LadyChef)", "nameEn": "LadyChef", "category": "hero" },
-
-    "Cat": { "nameVi": "Mèo Chilly (Cat)", "nameEn": "Chilly", "category": "pet" },
-    "Dog": { "nameVi": "Chó con (Dog)", "nameEn": "Dog", "category": "pet" },
-    "Pig": { "nameVi": "Heo con (Pig)", "nameEn": "Pig", "category": "pet" },
-    "Slime": { "nameVi": "Slime xanh (Slime)", "nameEn": "Slime", "category": "pet" },
-    "Panda": { "nameVi": "Gấu trúc (Panda)", "nameEn": "Panda", "category": "pet" },
-    "Rabbit": { "nameVi": "Thỏ trắng (Rabbit)", "nameEn": "Rabbit", "category": "pet" },
-    "CanPig": { "nameVi": "Heo đóng hộp (CanPig)", "nameEn": "CanPig", "category": "pet" },
-    "TapTap": { "nameVi": "Tarot / TapTap", "nameEn": "TapTap", "category": "pet" },
-    "Pet4399": { "nameVi": "Pet 4399", "nameEn": "Pet4399", "category": "pet" },
-    "Gugu": { "nameVi": "Bồ câu (Gugu)", "nameEn": "Pigeon", "category": "pet" },
-    "Owl": { "nameVi": "Cú mèo (Owl)", "nameEn": "Owl", "category": "pet" },
-    "Seal": { "nameVi": "Hải cẩu (Seal)", "nameEn": "Baby Seal", "category": "pet" },
-    "Bug": { "nameVi": "Bọ lỗi cổ truyền (Inherited Bug)", "nameEn": "Inherited Bug", "category": "pet" },
-    "Bat": { "nameVi": "Dơi con (Bat)", "nameEn": "Bat", "category": "pet" },
-    "Hippo": { "nameVi": "Hà mã hồng (Hippo)", "nameEn": "Hippo", "category": "pet" },
-    "Tengo": { "nameVi": "Tiểu Thiên Cẩu (Tengo)", "nameEn": "Mini Tengu", "category": "pet" },
-    "Hide": { "nameVi": "Heo đen (Hide)", "nameEn": "Hide", "category": "pet" },
-    "Pug": { "nameVi": "Chó Pug (Pug)", "nameEn": "Pug", "category": "pet" },
-    "Corgi": { "nameVi": "Chó Corgi (Corgi)", "nameEn": "Corgi", "category": "pet" },
-    "Cat1": { "nameVi": "Mèo Mướp (Cat1)", "nameEn": "Tabby Cat", "category": "pet" },
-    "Cat2": { "nameVi": "Mèo Tam Thể (Cat2)", "nameEn": "Calico Cat", "category": "pet" },
-    "Rabbit1": { "nameVi": "Thỏ Nâu (Rabbit1)", "nameEn": "Brown Rabbit", "category": "pet" },
-    "Pig1": { "nameVi": "Heo Hồng (Pig1)", "nameEn": "Pink Pig", "category": "pet" },
-    "LiangSir": { "nameVi": "Mèo Lương (LiangSir)", "nameEn": "LiangSir", "category": "pet" },
-    "Blagny": { "nameVi": "Mèo Đen Blagny", "nameEn": "Blagny", "category": "pet" },
-    "Tortoise": { "nameVi": "Rùa con (Tortoise)", "nameEn": "Tortoise", "category": "pet" },
-    "Serenade": { "nameVi": "Học giả đêm (Serenade)", "nameEn": "Serenade", "category": "pet" },
-    "Dog1": { "nameVi": "Chó Shiba (Dog1)", "nameEn": "Shiba Inu", "category": "pet" },
-    "Cat3": { "nameVi": "Mèo Trắng (Cat3)", "nameEn": "White Cat", "category": "pet" },
-    "Cat4": { "nameVi": "Mèo Xám (Cat4)", "nameEn": "Grey Cat", "category": "pet" },
-    "Dog2": { "nameVi": "Chó Husky (Dog2)", "nameEn": "Husky", "category": "pet" },
-    "Dog3": { "nameVi": "Chó Vàng (Dog3)", "nameEn": "Golden Dog", "category": "pet" },
-    "dragon": { "nameVi": "Rồng lửa (Dragon)", "nameEn": "Dragon", "category": "pet" },
-    "Cat5": { "nameVi": "Mèo Cam (Cat5)", "nameEn": "Orange Cat", "category": "pet" },
-    "Cat6": { "nameVi": "Mèo Xiêm (Cat6)", "nameEn": "Siamese Cat", "category": "pet" },
-    "TenOff": { "nameVi": "Mèo TenOff", "nameEn": "TenOff", "category": "pet" },
-    "RushDuck": { "nameVi": "Vịt xung phong (RushDuck)", "nameEn": "Rush Duck", "category": "pet" },
-    "SacaSaca": { "nameVi": "SacaSaca", "nameEn": "SacaSaca", "category": "pet" },
-    "Cat7": { "nameVi": "Mèo Tuyết (Cat7)", "nameEn": "Snow Cat", "category": "pet" },
-    "Hammer": { "nameVi": "Búa con (Hammer)", "nameEn": "Hammer", "category": "pet" },
-    "Zongzi": { "nameVi": "Bánh ú (Zongzi)", "nameEn": "Zongzi", "category": "pet" },
-    "JiaoDirector": { "nameVi": "Đạo diễn Giao (JiaoDirector)", "nameEn": "Director Jiao", "category": "pet" },
-    "FeatureBug": { "nameVi": "Bọ Tính Năng (FeatureBug)", "nameEn": "Feature Bug", "category": "pet" },
-    "CoinPig": { "nameVi": "Heo đất Vàng (CoinPig)", "nameEn": "Coin Pig", "category": "pet" },
-    "FireCat": { "nameVi": "Mèo Lửa (FireCat)", "nameEn": "Fire Cat", "category": "pet" },
-    "MiniSlime": { "nameVi": "Slime Mini (MiniSlime)", "nameEn": "Mini Slime", "category": "pet" },
-    "ZongziBro": { "nameVi": "Anh Bánh Ú (ZongziBro)", "nameEn": "Zongzi Bro", "category": "pet" },
-    "Mahhmot": { "nameVi": "Ma Mút (Mahhmot)", "nameEn": "Mammoth", "category": "pet" },
-    "Capybara": { "nameVi": "Chuột lang nước (Capybara)", "nameEn": "Capybara", "category": "pet" },
-    "ShanghaiTower": { "nameVi": "Tháp Thượng Hải (ShanghaiTower)", "nameEn": "Shanghai Tower", "category": "pet" },
-    "TrainerRobot": { "nameVi": "Robot Huấn Luyện (TrainerRobot)", "nameEn": "Trainer Robot", "category": "pet" },
-    "FireSnowman": { "nameVi": "Người tuyết Lửa (FireSnowman)", "nameEn": "Fire Snowman", "category": "pet" },
-    "ChillyGo": { "nameVi": "ChillyGo", "nameEn": "ChillyGo", "category": "pet" },
-    "Nian": { "nameVi": "Niên Thú (Nian)", "nameEn": "Nian", "category": "pet" },
-    "CatMecha": { "nameVi": "Mèo Cơ Giáp (CatMecha)", "nameEn": "CatMecha", "category": "pet" },
-    "EscapeMonkey": { "nameVi": "Khỉ Đảo Điên (EscapeMonkey)", "nameEn": "EscapeMonkey", "category": "pet" },
-    "FishChipKing": { "nameVi": "Vua Cá Khô (FishChipKing)", "nameEn": "FishChipKing", "category": "pet" },
-
-    "Chest": { "nameVi": "Rương trang bị (Chest)", "nameEn": "Chest", "category": "room" },
-    "Safe": { "nameVi": "Két sắt (Safe)", "nameEn": "Safe", "category": "room" },
-    "Book": { "nameVi": "Giá sách (Book)", "nameEn": "Bookshelf", "category": "room" },
-    "Planet": { "nameVi": "Cây cảnh (Plant)", "nameEn": "Plant", "category": "room" },
-    "CatFood": { "nameVi": "Đồ ăn thú cưng (CatFood)", "nameEn": "Pet Food", "category": "room" },
-
-    "material_wood": { "nameVi": "Gỗ (Timber)", "nameEn": "Timber", "category": "material" },
-    "material_iron": { "nameVi": "Đá sắt (Ironstone)", "nameEn": "Ironstone", "category": "material" },
-    "material_gear": { "nameVi": "Linh kiện (Parts)", "nameEn": "Parts", "category": "material" },
-    "material_battery": { "nameVi": "Pin (Battery)", "nameEn": "Battery", "category": "material" },
-    "material_grain": { "nameVi": "Chất hữu cơ (Organic Matter)", "nameEn": "Organic Matter", "category": "material" },
-    "material_fertilize": { "nameVi": "Phân bón (Fertilizer)", "nameEn": "Fertilizer", "category": "material" },
-    "material_ticket": { "nameVi": "Vé dùng thử miễn phí (Free Trial Voucher)", "nameEn": "Free Trial Voucher", "category": "ticket" },
-    "material_ticket_bossrush": { "nameVi": "Lông vũ Valkyrie (Boss Rush)", "nameEn": "Feather of Valkyrie", "category": "ticket" },
-    "material_magic_red": { "nameVi": "Mảnh phép Đỏ", "nameEn": "Magic Fragment Red", "category": "fragment" },
-    "material_magic_blue": { "nameVi": "Mảnh phép Xanh dương", "nameEn": "Magic Fragment Blue", "category": "fragment" },
-    "material_magic_green": { "nameVi": "Mảnh phép Xanh lá", "nameEn": "Magic Fragment Green", "category": "fragment" },
-    "material_magic_purple": { "nameVi": "Mảnh phép Tím", "nameEn": "Magic Fragment Purple", "category": "fragment" },
-    "material_magic_black": { "nameVi": "Mảnh phép Hắc diện thạch", "nameEn": "Magic Fragment Obsidian", "category": "fragment" },
-    "material_magic_cyan": { "nameVi": "Mảnh phép Lam ngọc", "nameEn": "Magic Fragment Cyan", "category": "fragment" },
-    "material_magic_orange": { "nameVi": "Mảnh phép Cam", "nameEn": "Magic Fragment Orange", "category": "fragment" },
-    "material_cell": { "nameVi": "Tế bào (Cells)", "nameEn": "Cells", "category": "material" },
-    "material_fish": { "nameVi": "Cá khô", "nameEn": "Fish Chips", "category": "material" },
-    "material_bp_point": { "nameVi": "Điểm Battle Pass", "nameEn": "BP Point", "category": "material" },
-    "material_ancient_weapon_fragment": { "nameVi": "Mảnh vũ khí cổ đại", "nameEn": "Ancient Weapon Fragment", "category": "fragment" },
-    "material_jewelry_fragment": { "nameVi": "Mảnh trang sức", "nameEn": "Jewelry Fragment", "category": "fragment" },
-    "material_generic_weapon_fragment": { "nameVi": "Mảnh tiến hóa vũ khí chung", "nameEn": "Generic Weapon Fragment", "category": "fragment" },
-    "material_fragment_c6h8o6": { "nameVi": "Mảnh C6H8O6", "nameEn": "C6H8O6 Fragment", "category": "fragment" },
-    "material_fragment_zulan": { "nameVi": "Mảnh Zulan", "nameEn": "Zulan Fragment", "category": "fragment" },
-    "material_mech_fragment_m_mech_8": { "nameVi": "Mảnh Cơ Giáp M-Mech 8", "nameEn": "M-Mech 8 Fragment", "category": "fragment" },
-    "material_mech_fragment_m_mech_coin": { "nameVi": "Mảnh Cơ Giáp Đồng Xu", "nameEn": "Coin Mech Fragment", "category": "fragment" },
-    "material_mech_fragment_m_mecha_normal_2s": { "nameVi": "Mảnh Cơ Giáp Normal 2S", "nameEn": "Mecha Normal 2S Fragment", "category": "fragment" },
-    "material_mech_fragment_m_mecha_normal_b": { "nameVi": "Mảnh Cơ Giáp Normal B", "nameEn": "Mecha Normal B Fragment", "category": "fragment" },
-    "material_mech_fragment_m_mecha_normal_d": { "nameVi": "Mảnh Cơ Giáp Normal D", "nameEn": "Mecha Normal D Fragment", "category": "fragment" },
-    "material_mech_fragment_m_mecha_normal_e": { "nameVi": "Mảnh Cơ Giáp Normal E", "nameEn": "Mecha Normal E Fragment", "category": "fragment" },
-    "material_tape_doctor_12": { "nameVi": "Băng nhạc Nhà Vật Lý #12", "nameEn": "Tape: Physicist #12", "category": "tape" },
-    "material_tape_transcendent_5": { "nameVi": "Băng nhạc Siêu Giới Giả #5", "nameEn": "Tape: Inter-dimension Traveler #5", "category": "tape" },
-    "hopper_ticket": { "nameVi": "Vé Máy Gắp (Hopper Ticket)", "nameEn": "Hopper Ticket", "category": "ticket" },
-    "postman_upgrade": { "nameVi": "Nâng cấp Người đưa thư", "nameEn": "Postman Upgrade", "category": "ticket" },
-
-    "plant_gem_tree_seed": { "nameVi": "Hạt Cây Đá Quý (Gem Tree)", "nameEn": "Gem Tree Seed", "category": "seed" },
-    "plant_gem_flower_seed": { "nameVi": "Hạt Hoa Đá Quý (Gem Flower)", "nameEn": "Gem Flower Seed", "category": "seed" },
-    "plant_dragon_tree_seed": { "nameVi": "Hạt Cây Trái Rồng (Dragon Fruit Tree)", "nameEn": "Dragon Fruit Tree Seed", "category": "seed" },
-    "plant_mandrake_seed": { "nameVi": "Hạt Nhân Sâm Độc (Mandrake)", "nameEn": "Mandrake Seed", "category": "seed" },
-    "plant_cactus_seed": { "nameVi": "Hạt Xương Rồng (Cactus)", "nameEn": "Cactus Seed", "category": "seed" },
-    "plant_caterpillar_fungus_seed": { "nameVi": "Hạt Đông Trùng Hạ Thảo", "nameEn": "Caterpillar Fungus Seed", "category": "seed" },
-    "plant_worm_seed": { "nameVi": "Hạt Đông Trùng (Caterpillar Fungus)", "nameEn": "Caterpillar Fungus Seed", "category": "seed" },
-    "plant_iron_tree_seed": { "nameVi": "Hạt Cây Sắt (Ironwood)", "nameEn": "Ironwood Seed", "category": "seed" },
-    "plant_gear_flower_seed": { "nameVi": "Hạt Hoa Bánh Răng (Gear Flower)", "nameEn": "Gear Flower Seed", "category": "seed" },
-    "plant_magic_flower_seed": { "nameVi": "Hạt Hoa Phép (Magic Flower)", "nameEn": "Magic Flower Seed", "category": "seed" },
-    "plant_fantastic_flower_seed": { "nameVi": "Hạt Hoa Kỳ Diệu (Fantastic Flower)", "nameEn": "Fantastic Flower Seed", "category": "seed" },
-    "plant_heptacolor_seed": { "nameVi": "Hạt Hoa Thất Sắc (Heptacolor Viola)", "nameEn": "Heptacolor Viola Seed", "category": "seed" },
-    "plant_mirror_plane_flower_seed": { "nameVi": "Hạt Hoa Kính (Mirror Flower)", "nameEn": "Mirror Flower Seed", "category": "seed" },
-    "plant_binary_tree_seed": { "nameVi": "Hạt Cây Nhị Phân (Binary Tree)", "nameEn": "Binary Tree Seed", "category": "seed" },
-    "plant_banboo_seed": { "nameVi": "Hạt Tre (Bamboo)", "nameEn": "Bamboo Seed", "category": "seed" },
-    "plant_carrot_seed": { "nameVi": "Hạt Cà Rốt (Carrot)", "nameEn": "Carrot Seed", "category": "seed" },
-    "plant_watermelon_seed": { "nameVi": "Hạt Dưa Hấu (Watermelon)", "nameEn": "Watermelon Seed", "category": "seed" },
-    "plant_pumpkin_seed": { "nameVi": "Hạt Bí Ngô (Pumpkin)", "nameEn": "Pumpkin Seed", "category": "seed" },
-    "plant_lotus_seed": { "nameVi": "Hạt Hoa Sen (Lotus)", "nameEn": "Lotus Seed", "category": "seed" },
-    "plant_rainbow_grass_seed": { "nameVi": "Hạt Cỏ Cầu Vồng (Rainbow Grass)", "nameEn": "Rainbow Grass Seed", "category": "seed" },
-    "plant_rosemary_seed": { "nameVi": "Hạt Hương Thảo (Rosemary)", "nameEn": "Rosemary Seed", "category": "seed" },
-    "plant_lavender_seed": { "nameVi": "Hạt Oải Hương (Lavender)", "nameEn": "Lavender Seed", "category": "seed" },
-    "plant_mushroom_gold_seed": { "nameVi": "Hạt Nấm Vàng (Golden Mushroom)", "nameEn": "Golden Mushroom Seed", "category": "seed" },
-
-    "IcyRing": { "nameVi": "Nhẫn Băng Giá", "nameEn": "Icy Ring", "category": "jewelry" },
-    "CritDamageRing": { "nameVi": "Nhẫn Sát thương Chí mạng", "nameEn": "Crit Damage Ring", "category": "jewelry" },
-    "ArmorStunNecklace": { "nameVi": "Vòng cổ Choáng Giáp", "nameEn": "Armor Stun Necklace", "category": "jewelry" },
-    "EnergyHealthRing": { "nameVi": "Nhẫn Hồi Máu & Năng lượng", "nameEn": "Energy Health Ring", "category": "jewelry" },
-    "ProjectileDamageTotem": { "nameVi": "Vật tổ Đạn Đạo", "nameEn": "Projectile Damage Totem", "category": "jewelry" },
-    "PetDefenceTalisman": { "nameVi": "Bùa Hộ Mệnh Thú Cưng", "nameEn": "Pet Defence Talisman", "category": "jewelry" },
-    "SpeedDamageRing": { "nameVi": "Nhẫn Tốc Độ & Sát Thương", "nameEn": "Speed Damage Ring", "category": "jewelry" },
-    "FirePoisonNecklace": { "nameVi": "Vòng cổ Lửa & Độc", "nameEn": "Fire Poison Necklace", "category": "jewelry" },
-    "ShieldDamageBadge": { "nameVi": "Huy hiệu Khiên & Sát Thương", "nameEn": "Shield Damage Badge", "category": "jewelry" },
-    "KillBoss": { "nameVi": "Trang sức Diệt Boss", "nameEn": "Kill Boss Jewelry", "category": "jewelry" },
-    "ReplaceWeapon": { "nameVi": "Trang sức Đổi Vũ Khí", "nameEn": "Replace Weapon Jewelry", "category": "jewelry" },
-    "DestroyBox": { "nameVi": "Trang sức Phá Rương", "nameEn": "Destroy Box", "category": "jewelry" },
-    "EatEnemy": { "nameVi": "Trang sức Nuốt Quái", "nameEn": "Eat Enemy", "category": "jewelry" },
-    "SkillEnhance": { "nameVi": "Trang sức Cường Hóa Kỹ Năng", "nameEn": "Skill Enhance", "category": "jewelry" },
-    "EnergyRegen": { "nameVi": "Trang sức Hồi Năng lượng", "nameEn": "Energy Regen", "category": "jewelry" }
+    "pet:Robot": {
+      "nameVi": "Thú máy (Robot)",
+      "nameEn": "Robot pet",
+      "category": "pet"
+    },
+    "plant_blackrose_seed": {
+      "nameVi": "Hạt Hồng đen",
+      "nameEn": "Blackrose Seed",
+      "category": "seed"
+    },
+    "plant_clivia_seed": {
+      "nameVi": "Hạt Lan quân tử",
+      "nameEn": "Clivia Seed",
+      "category": "seed"
+    },
+    "plant_datura_seed": {
+      "nameVi": "Hạt Cà độc dược",
+      "nameEn": "Datura Seed",
+      "category": "seed"
+    },
+    "plant_defend_flower_seed": {
+      "nameVi": "Hạt Hoa phòng thủ",
+      "nameEn": "Defend Flower Seed",
+      "category": "seed"
+    },
+    "plant_eator_seed": {
+      "nameVi": "Hạt Cây ăn thịt",
+      "nameEn": "Eator Seed",
+      "category": "seed"
+    },
+    "plant_firecracker_seed": {
+      "nameVi": "Hạt Pháo",
+      "nameEn": "Firecracker Seed",
+      "category": "seed"
+    },
+    "plant_flatpeach_seed": {
+      "nameVi": "Hạt Đào tiên",
+      "nameEn": "Flatpeach Seed",
+      "category": "seed"
+    },
+    "plant_ginseng_seed": {
+      "nameVi": "Hạt Nhân sâm",
+      "nameEn": "Ginseng Seed",
+      "category": "seed"
+    },
+    "plant_icepear_seed": {
+      "nameVi": "Hạt Lê băng",
+      "nameEn": "Icepear Seed",
+      "category": "seed"
+    },
+    "plant_lithiumflower_seed": {
+      "nameVi": "Hạt Hoa lithium",
+      "nameEn": "Lithiumflower Seed",
+      "category": "seed"
+    },
+    "plant_lycoris_seed": {
+      "nameVi": "Hạt Bỉ ngạn",
+      "nameEn": "Lycoris Seed",
+      "category": "seed"
+    },
+    "plant_monotropa_seed": {
+      "nameVi": "Hạt Thủy tinh lan",
+      "nameEn": "Monotropa Seed",
+      "category": "seed"
+    },
+    "plant_mushroom_seed": {
+      "nameVi": "Hạt Nấm",
+      "nameEn": "Mushroom Seed",
+      "category": "seed"
+    },
+    "plant_nepenthes_seed": {
+      "nameVi": "Hạt Nắp ấm",
+      "nameEn": "Nepenthes Seed",
+      "category": "seed"
+    },
+    "plant_qilixiang_seed": {
+      "nameVi": "Hạt Nguyệt quế",
+      "nameEn": "Qilixiang Seed",
+      "category": "seed"
+    },
+    "plant_radar_seed": {
+      "nameVi": "Hạt Ra-đa",
+      "nameEn": "Radar Seed",
+      "category": "seed"
+    },
+    "plant_roselle_seed": {
+      "nameVi": "Hạt Bụp giấm",
+      "nameEn": "Roselle Seed",
+      "category": "seed"
+    },
+    "plant_shallot_seed": {
+      "nameVi": "Hạt Hành tím",
+      "nameEn": "Shallot Seed",
+      "category": "seed"
+    },
+    "plant_silver_poplar_seed": {
+      "nameVi": "Hạt Dương bạc",
+      "nameEn": "Silver Poplar Seed",
+      "category": "seed"
+    },
+    "plant_strange_flower_seed": {
+      "nameVi": "Hạt Hoa lạ",
+      "nameEn": "Strange Flower Seed",
+      "category": "seed"
+    },
+    "plant_tree_seed": {
+      "nameVi": "Hạt Cây",
+      "nameEn": "Tree Seed",
+      "category": "seed"
+    },
+    "plant_trumpet_seed": {
+      "nameVi": "Hạt Hoa loa kèn",
+      "nameEn": "Trumpet Seed",
+      "category": "seed"
+    },
+    "plant_vine_seed": {
+      "nameVi": "Hạt Dây leo",
+      "nameEn": "Vine Seed",
+      "category": "seed"
+    },
+    "plant_xmas_seed": {
+      "nameVi": "Hạt Cây Giáng sinh",
+      "nameEn": "Xmas Seed",
+      "category": "seed"
+    },
+    "plant_zongzi_seed": {
+      "nameVi": "Hạt Bánh ú",
+      "nameEn": "Zongzi Seed",
+      "category": "seed"
+    },
+    "material_c17_book_1": {
+      "nameVi": "Trang sách C 17 #1",
+      "nameEn": "Book page C 17 #1",
+      "category": "fragment"
+    },
+    "material_c17_book_2": {
+      "nameVi": "Trang sách C 17 #2",
+      "nameEn": "Book page C 17 #2",
+      "category": "fragment"
+    },
+    "material_c18_book_1": {
+      "nameVi": "Trang sách C 18 #1",
+      "nameEn": "Book page C 18 #1",
+      "category": "fragment"
+    },
+    "material_c18_book_2": {
+      "nameVi": "Trang sách C 18 #2",
+      "nameEn": "Book page C 18 #2",
+      "category": "fragment"
+    },
+    "material_c20_book_1": {
+      "nameVi": "Trang sách C 20 #1",
+      "nameEn": "Book page C 20 #1",
+      "category": "fragment"
+    },
+    "material_c20_book_2": {
+      "nameVi": "Trang sách C 20 #2",
+      "nameEn": "Book page C 20 #2",
+      "category": "fragment"
+    },
+    "material_c21_book_1": {
+      "nameVi": "Trang sách C 21 #1",
+      "nameEn": "Book page C 21 #1",
+      "category": "fragment"
+    },
+    "material_c21_book_2": {
+      "nameVi": "Trang sách C 21 #2",
+      "nameEn": "Book page C 21 #2",
+      "category": "fragment"
+    },
+    "material_generic_weapon_fragment_0": {
+      "nameVi": "Mảnh vũ khí 0",
+      "nameEn": "Weapon fragment 0",
+      "category": "fragment"
+    },
+    "material_generic_weapon_fragment_1": {
+      "nameVi": "Mảnh vũ khí 1",
+      "nameEn": "Weapon fragment 1",
+      "category": "fragment"
+    },
+    "material_generic_weapon_fragment_2": {
+      "nameVi": "Mảnh vũ khí 2",
+      "nameEn": "Weapon fragment 2",
+      "category": "fragment"
+    },
+    "material_generic_weapon_fragment_3": {
+      "nameVi": "Mảnh vũ khí 3",
+      "nameEn": "Weapon fragment 3",
+      "category": "fragment"
+    },
+    "material_generic_weapon_fragment_4": {
+      "nameVi": "Mảnh vũ khí 4",
+      "nameEn": "Weapon fragment 4",
+      "category": "fragment"
+    },
+    "material_generic_weapon_fragment_5": {
+      "nameVi": "Mảnh vũ khí 5",
+      "nameEn": "Weapon fragment 5",
+      "category": "fragment"
+    },
+    "material_skill_Druid_1": {
+      "nameVi": "Mảnh kỹ năng Druid 1",
+      "nameEn": "Skill fragment Druid 1",
+      "category": "fragment"
+    },
+    "material_skill_Officer_2": {
+      "nameVi": "Mảnh kỹ năng Officer 2",
+      "nameEn": "Skill fragment Officer 2",
+      "category": "fragment"
+    },
+    "material_skill_Paladin_2": {
+      "nameVi": "Mảnh kỹ năng Paladin 2",
+      "nameEn": "Skill fragment Paladin 2",
+      "category": "fragment"
+    },
+    "material_skill_Priest_1": {
+      "nameVi": "Mảnh kỹ năng Priest 1",
+      "nameEn": "Skill fragment Priest 1",
+      "category": "fragment"
+    },
+    "material_skill_Viking_2": {
+      "nameVi": "Mảnh kỹ năng Viking 2",
+      "nameEn": "Skill fragment Viking 2",
+      "category": "fragment"
+    },
+    "material_skill_Warlock_1": {
+      "nameVi": "Mảnh kỹ năng Warlock 1",
+      "nameEn": "Skill fragment Warlock 1",
+      "category": "fragment"
+    },
+    "material_skin_fragment_boss01": {
+      "nameVi": "Mảnh trang phục Boss01",
+      "nameEn": "Skin fragment Boss01",
+      "category": "fragment"
+    },
+    "material_skin_fragment_boss02": {
+      "nameVi": "Mảnh trang phục Boss02",
+      "nameEn": "Skin fragment Boss02",
+      "category": "fragment"
+    },
+    "material_skin_fragment_boss07": {
+      "nameVi": "Mảnh trang phục Boss07",
+      "nameEn": "Skin fragment Boss07",
+      "category": "fragment"
+    },
+    "material_skin_fragment_boss08": {
+      "nameVi": "Mảnh trang phục Boss08",
+      "nameEn": "Skin fragment Boss08",
+      "category": "fragment"
+    },
+    "material_skin_fragment_boss10": {
+      "nameVi": "Mảnh trang phục Boss10",
+      "nameEn": "Skin fragment Boss10",
+      "category": "fragment"
+    },
+    "material_skin_fragment_boss15": {
+      "nameVi": "Mảnh trang phục Boss15",
+      "nameEn": "Skin fragment Boss15",
+      "category": "fragment"
+    },
+    "material_skin_fragment_boss16": {
+      "nameVi": "Mảnh trang phục Boss16",
+      "nameEn": "Skin fragment Boss16",
+      "category": "fragment"
+    },
+    "material_skin_fragment_boss18": {
+      "nameVi": "Mảnh trang phục Boss18",
+      "nameEn": "Skin fragment Boss18",
+      "category": "fragment"
+    },
+    "material_skin_fragment_boss19": {
+      "nameVi": "Mảnh trang phục Boss19",
+      "nameEn": "Skin fragment Boss19",
+      "category": "fragment"
+    },
+    "material_skin_fragment_boss23": {
+      "nameVi": "Mảnh trang phục Boss23",
+      "nameEn": "Skin fragment Boss23",
+      "category": "fragment"
+    },
+    "material_skin_fragment_boss30": {
+      "nameVi": "Mảnh trang phục Boss30",
+      "nameEn": "Skin fragment Boss30",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c0_s20": {
+      "nameVi": "Mảnh trang phục C0 S20",
+      "nameEn": "Skin fragment C0 S20",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c12_s06": {
+      "nameVi": "Mảnh trang phục C12 S06",
+      "nameEn": "Skin fragment C12 S06",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c12_s12": {
+      "nameVi": "Mảnh trang phục C12 S12",
+      "nameEn": "Skin fragment C12 S12",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c12_s6": {
+      "nameVi": "Mảnh trang phục C12 S6",
+      "nameEn": "Skin fragment C12 S6",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c13_s19": {
+      "nameVi": "Mảnh trang phục C13 S19",
+      "nameEn": "Skin fragment C13 S19",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c14_s13": {
+      "nameVi": "Mảnh trang phục C14 S13",
+      "nameEn": "Skin fragment C14 S13",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c14_s6": {
+      "nameVi": "Mảnh trang phục C14 S6",
+      "nameEn": "Skin fragment C14 S6",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c16_s14": {
+      "nameVi": "Mảnh trang phục C16 S14",
+      "nameEn": "Skin fragment C16 S14",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c16_s6": {
+      "nameVi": "Mảnh trang phục C16 S6",
+      "nameEn": "Skin fragment C16 S6",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c1_s18": {
+      "nameVi": "Mảnh trang phục C1 S18",
+      "nameEn": "Skin fragment C1 S18",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c1_s25": {
+      "nameVi": "Mảnh trang phục C1 S25",
+      "nameEn": "Skin fragment C1 S25",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c25_s4": {
+      "nameVi": "Mảnh trang phục C25 S4",
+      "nameEn": "Skin fragment C25 S4",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c26_s7": {
+      "nameVi": "Mảnh trang phục C26 S7",
+      "nameEn": "Skin fragment C26 S7",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c29_s4": {
+      "nameVi": "Mảnh trang phục C29 S4",
+      "nameEn": "Skin fragment C29 S4",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c3_s23": {
+      "nameVi": "Mảnh trang phục C3 S23",
+      "nameEn": "Skin fragment C3 S23",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c4_s14": {
+      "nameVi": "Mảnh trang phục C4 S14",
+      "nameEn": "Skin fragment C4 S14",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c5_s26": {
+      "nameVi": "Mảnh trang phục C5 S26",
+      "nameEn": "Skin fragment C5 S26",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c5_s8": {
+      "nameVi": "Mảnh trang phục C5 S8",
+      "nameEn": "Skin fragment C5 S8",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c7_s12": {
+      "nameVi": "Mảnh trang phục C7 S12",
+      "nameEn": "Skin fragment C7 S12",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c7_s22": {
+      "nameVi": "Mảnh trang phục C7 S22",
+      "nameEn": "Skin fragment C7 S22",
+      "category": "fragment"
+    },
+    "material_skin_fragment_c9_s22": {
+      "nameVi": "Mảnh trang phục C9 S22",
+      "nameEn": "Skin fragment C9 S22",
+      "category": "fragment"
+    },
+    "material_skin_fragment_flag": {
+      "nameVi": "Mảnh trang phục Flag",
+      "nameEn": "Skin fragment Flag",
+      "category": "fragment"
+    },
+    "material_skin_fragment_law": {
+      "nameVi": "Mảnh trang phục Law",
+      "nameEn": "Skin fragment Law",
+      "category": "fragment"
+    },
+    "material_skin_fragment_shop": {
+      "nameVi": "Mảnh trang phục Shop",
+      "nameEn": "Skin fragment Shop",
+      "category": "fragment"
+    },
+    "material_tape_airbender_16": {
+      "nameVi": "Băng nhạc Airbender 16",
+      "nameEn": "Music tape Airbender 16",
+      "category": "tape"
+    },
+    "material_tape_alien": {
+      "nameVi": "Băng nhạc Alien",
+      "nameEn": "Music tape Alien",
+      "category": "tape"
+    },
+    "material_tape_assassin_27": {
+      "nameVi": "Băng nhạc Assassin 27",
+      "nameEn": "Music tape Assassin 27",
+      "category": "tape"
+    },
+    "material_tape_aurora": {
+      "nameVi": "Băng nhạc Aurora",
+      "nameEn": "Music tape Aurora",
+      "category": "tape"
+    },
+    "material_tape_aurora_wrong_version": {
+      "nameVi": "Băng nhạc Aurora Wrong Version",
+      "nameEn": "Music tape Aurora Wrong Version",
+      "category": "tape"
+    },
+    "material_tape_bgm_multi_room_skin_17": {
+      "nameVi": "Băng nhạc Bgm Multi Room Skin 17",
+      "nameEn": "Music tape Bgm Multi Room Skin 17",
+      "category": "tape"
+    },
+    "material_tape_boss1": {
+      "nameVi": "Băng nhạc Boss1",
+      "nameEn": "Music tape Boss1",
+      "category": "tape"
+    },
+    "material_tape_boss2": {
+      "nameVi": "Băng nhạc Boss2",
+      "nameEn": "Music tape Boss2",
+      "category": "tape"
+    },
+    "material_tape_boss3": {
+      "nameVi": "Băng nhạc Boss3",
+      "nameEn": "Music tape Boss3",
+      "category": "tape"
+    },
+    "material_tape_boss4": {
+      "nameVi": "Băng nhạc Boss4",
+      "nameEn": "Music tape Boss4",
+      "category": "tape"
+    },
+    "material_tape_boss_void": {
+      "nameVi": "Băng nhạc Boss Void",
+      "nameEn": "Music tape Boss Void",
+      "category": "tape"
+    },
+    "material_tape_boss_void_origin": {
+      "nameVi": "Băng nhạc Boss Void Origin",
+      "nameEn": "Music tape Boss Void Origin",
+      "category": "tape"
+    },
+    "material_tape_castle": {
+      "nameVi": "Băng nhạc Castle",
+      "nameEn": "Music tape Castle",
+      "category": "tape"
+    },
+    "material_tape_chess": {
+      "nameVi": "Băng nhạc Chess",
+      "nameEn": "Music tape Chess",
+      "category": "tape"
+    },
+    "material_tape_civilization": {
+      "nameVi": "Băng nhạc Civilization",
+      "nameEn": "Music tape Civilization",
+      "category": "tape"
+    },
+    "material_tape_dark": {
+      "nameVi": "Băng nhạc Dark",
+      "nameEn": "Music tape Dark",
+      "category": "tape"
+    },
+    "material_tape_defence": {
+      "nameVi": "Băng nhạc Defence",
+      "nameEn": "Music tape Defence",
+      "category": "tape"
+    },
+    "material_tape_doctor_6": {
+      "nameVi": "Băng nhạc Doctor 6",
+      "nameEn": "Music tape Doctor 6",
+      "category": "tape"
+    },
+    "material_tape_dragon_boy": {
+      "nameVi": "Băng nhạc Dragon Boy",
+      "nameEn": "Music tape Dragon Boy",
+      "category": "tape"
+    },
+    "material_tape_easter": {
+      "nameVi": "Băng nhạc Easter",
+      "nameEn": "Music tape Easter",
+      "category": "tape"
+    },
+    "material_tape_elves_17": {
+      "nameVi": "Băng nhạc Elves 17",
+      "nameEn": "Music tape Elves 17",
+      "category": "tape"
+    },
+    "material_tape_end_temple": {
+      "nameVi": "Băng nhạc End Temple",
+      "nameEn": "Music tape End Temple",
+      "category": "tape"
+    },
+    "material_tape_forest": {
+      "nameVi": "Băng nhạc Forest",
+      "nameEn": "Music tape Forest",
+      "category": "tape"
+    },
+    "material_tape_four_seasons": {
+      "nameVi": "Băng nhạc Four Seasons",
+      "nameEn": "Music tape Four Seasons",
+      "category": "tape"
+    },
+    "material_tape_grave": {
+      "nameVi": "Băng nhạc Grave",
+      "nameEn": "Music tape Grave",
+      "category": "tape"
+    },
+    "material_tape_graveyard": {
+      "nameVi": "Băng nhạc Graveyard",
+      "nameEn": "Music tape Graveyard",
+      "category": "tape"
+    },
+    "material_tape_hall": {
+      "nameVi": "Băng nhạc Hall",
+      "nameEn": "Music tape Hall",
+      "category": "tape"
+    },
+    "material_tape_hall_cny": {
+      "nameVi": "Băng nhạc Hall Cny",
+      "nameEn": "Music tape Hall Cny",
+      "category": "tape"
+    },
+    "material_tape_halloween": {
+      "nameVi": "Băng nhạc Halloween",
+      "nameEn": "Music tape Halloween",
+      "category": "tape"
+    },
+    "material_tape_heroBall": {
+      "nameVi": "Băng nhạc HeroBall",
+      "nameEn": "Music tape HeroBall",
+      "category": "tape"
+    },
+    "material_tape_ice": {
+      "nameVi": "Băng nhạc Ice",
+      "nameEn": "Music tape Ice",
+      "category": "tape"
+    },
+    "material_tape_icecave": {
+      "nameVi": "Băng nhạc Icecave",
+      "nameEn": "Music tape Icecave",
+      "category": "tape"
+    },
+    "material_tape_irontide_multiroom": {
+      "nameVi": "Băng nhạc Irontide Multiroom",
+      "nameEn": "Music tape Irontide Multiroom",
+      "category": "tape"
+    },
+    "material_tape_island": {
+      "nameVi": "Băng nhạc Island",
+      "nameEn": "Music tape Island",
+      "category": "tape"
+    },
+    "material_tape_joker_7": {
+      "nameVi": "Băng nhạc Joker 7",
+      "nameEn": "Music tape Joker 7",
+      "category": "tape"
+    },
+    "material_tape_level_2g": {
+      "nameVi": "Băng nhạc Level 2g",
+      "nameEn": "Music tape Level 2g",
+      "category": "tape"
+    },
+    "material_tape_level_4g": {
+      "nameVi": "Băng nhạc Level 4g",
+      "nameEn": "Music tape Level 4g",
+      "category": "tape"
+    },
+    "material_tape_mecha": {
+      "nameVi": "Băng nhạc Mecha",
+      "nameEn": "Music tape Mecha",
+      "category": "tape"
+    },
+    "material_tape_monster": {
+      "nameVi": "Băng nhạc Monster",
+      "nameEn": "Music tape Monster",
+      "category": "tape"
+    },
+    "material_tape_mythology": {
+      "nameVi": "Băng nhạc Mythology",
+      "nameEn": "Music tape Mythology",
+      "category": "tape"
+    },
+    "material_tape_necromancer_16": {
+      "nameVi": "Băng nhạc Necromancer 16",
+      "nameEn": "Music tape Necromancer 16",
+      "category": "tape"
+    },
+    "material_tape_neon": {
+      "nameVi": "Băng nhạc Neon",
+      "nameEn": "Music tape Neon",
+      "category": "tape"
+    },
+    "material_tape_ninja_6": {
+      "nameVi": "Băng nhạc Ninja 6",
+      "nameEn": "Music tape Ninja 6",
+      "category": "tape"
+    },
+    "material_tape_opera": {
+      "nameVi": "Băng nhạc Opera",
+      "nameEn": "Music tape Opera",
+      "category": "tape"
+    },
+    "material_tape_party": {
+      "nameVi": "Băng nhạc Party",
+      "nameEn": "Music tape Party",
+      "category": "tape"
+    },
+    "material_tape_rock_girl": {
+      "nameVi": "Băng nhạc Rock Girl",
+      "nameEn": "Music tape Rock Girl",
+      "category": "tape"
+    },
+    "material_tape_ruins": {
+      "nameVi": "Băng nhạc Ruins",
+      "nameEn": "Music tape Ruins",
+      "category": "tape"
+    },
+    "material_tape_stars": {
+      "nameVi": "Băng nhạc Stars",
+      "nameEn": "Music tape Stars",
+      "category": "tape"
+    },
+    "material_tape_stronghold_wave": {
+      "nameVi": "Băng nhạc Stronghold Wave",
+      "nameEn": "Music tape Stronghold Wave",
+      "category": "tape"
+    },
+    "material_tape_summer": {
+      "nameVi": "Băng nhạc Summer",
+      "nameEn": "Music tape Summer",
+      "category": "tape"
+    },
+    "material_tape_swamp": {
+      "nameVi": "Băng nhạc Swamp",
+      "nameEn": "Music tape Swamp",
+      "category": "tape"
+    },
+    "material_tape_sword_master_4": {
+      "nameVi": "Băng nhạc Sword Master 4",
+      "nameEn": "Music tape Sword Master 4",
+      "category": "tape"
+    },
+    "material_tape_thunderstorm": {
+      "nameVi": "Băng nhạc Thunderstorm",
+      "nameEn": "Music tape Thunderstorm",
+      "category": "tape"
+    },
+    "material_tape_unrivaled_archenemy": {
+      "nameVi": "Băng nhạc Unrivaled Archenemy",
+      "nameEn": "Music tape Unrivaled Archenemy",
+      "category": "tape"
+    },
+    "material_tape_volcano": {
+      "nameVi": "Băng nhạc Volcano",
+      "nameEn": "Music tape Volcano",
+      "category": "tape"
+    },
+    "material_tape_warliege_12": {
+      "nameVi": "Băng nhạc Warliege 12",
+      "nameEn": "Music tape Warliege 12",
+      "category": "tape"
+    },
+    "material_tape_warlock_16": {
+      "nameVi": "Băng nhạc Warlock 16",
+      "nameEn": "Music tape Warlock 16",
+      "category": "tape"
+    },
+    "material_tape_zhuazhua": {
+      "nameVi": "Băng nhạc Zhuazhua",
+      "nameEn": "Music tape Zhuazhua",
+      "category": "tape"
+    },
+    "material_zongzi_leaf_basic": {
+      "nameVi": "Lá gói bánh Basic",
+      "nameEn": "Zongzi leaf Basic",
+      "category": "material"
+    },
+    "material_zongzi_leaf_fire": {
+      "nameVi": "Lá gói bánh Fire",
+      "nameEn": "Zongzi leaf Fire",
+      "category": "material"
+    },
+    "material_zongzi_leaf_guard": {
+      "nameVi": "Lá gói bánh Guard",
+      "nameEn": "Zongzi leaf Guard",
+      "category": "material"
+    },
+    "material_zongzi_leaf_thunder": {
+      "nameVi": "Lá gói bánh Thunder",
+      "nameEn": "Zongzi leaf Thunder",
+      "category": "material"
+    },
+    "material_zongzi_leaf_wind": {
+      "nameVi": "Lá gói bánh Wind",
+      "nameEn": "Zongzi leaf Wind",
+      "category": "material"
+    },
+    "Knight": {
+      "nameVi": "Hiệp sĩ (Knight)",
+      "nameEn": "Knight",
+      "category": "hero"
+    },
+    "Ranger": {
+      "nameVi": "Du hiệp (Rogue)",
+      "nameEn": "Rogue",
+      "category": "hero"
+    },
+    "Mage": {
+      "nameVi": "Pháp sư (Witch / Mage)",
+      "nameEn": "Witch",
+      "category": "hero"
+    },
+    "Assassin": {
+      "nameVi": "Sát thủ (Assassin)",
+      "nameEn": "Assassin",
+      "category": "hero"
+    },
+    "Alchemist": {
+      "nameVi": "Nhà giả kim (Alchemist)",
+      "nameEn": "Alchemist",
+      "category": "hero"
+    },
+    "Engineer": {
+      "nameVi": "Kỹ sư (Engineer)",
+      "nameEn": "Engineer",
+      "category": "hero"
+    },
+    "Vampire": {
+      "nameVi": "Ma cà rồng (Vampire)",
+      "nameEn": "Vampire",
+      "category": "hero"
+    },
+    "Paladin": {
+      "nameVi": "Hiệp sĩ Thánh (Paladin)",
+      "nameEn": "Paladin",
+      "category": "hero"
+    },
+    "Elves": {
+      "nameVi": "Tiên tộc (Elf)",
+      "nameEn": "Elf",
+      "category": "hero"
+    },
+    "Werewolf": {
+      "nameVi": "Người sói (Werewolf)",
+      "nameEn": "Werewolf",
+      "category": "hero"
+    },
+    "Priest": {
+      "nameVi": "Tu sĩ (Priestess)",
+      "nameEn": "Priestess",
+      "category": "hero"
+    },
+    "Druid": {
+      "nameVi": "Thầy tế rừng (Druid)",
+      "nameEn": "Druid",
+      "category": "hero"
+    },
+    "Robot": {
+      "nameVi": "Người máy (Robot)",
+      "nameEn": "Robot",
+      "category": "hero"
+    },
+    "Viking": {
+      "nameVi": "Cuồng chiến (Berserker)",
+      "nameEn": "Berserker",
+      "category": "hero"
+    },
+    "Necromancer": {
+      "nameVi": "Tử linh sư (Necromancer)",
+      "nameEn": "Necromancer",
+      "category": "hero"
+    },
+    "Officer": {
+      "nameVi": "Sĩ quan (Officer)",
+      "nameEn": "Officer",
+      "category": "hero"
+    },
+    "Taoist": {
+      "nameVi": "Đạo sĩ (Taoist)",
+      "nameEn": "Taoist",
+      "category": "hero"
+    },
+    "Transcendent": {
+      "nameVi": "Siêu giới giả (Inter-dimension Traveler)",
+      "nameEn": "Inter-dimension Traveler",
+      "category": "hero"
+    },
+    "Envoy": {
+      "nameVi": "Sứ giả Nguyên tố (Element Envoy)",
+      "nameEn": "Element Envoy",
+      "category": "hero"
+    },
+    "Beheaded": {
+      "nameVi": "Kẻ không đầu (The Beheaded)",
+      "nameEn": "The Beheaded",
+      "category": "hero"
+    },
+    "Ninja": {
+      "nameVi": "Ninja Không thời gian (Time Traveling Ninja)",
+      "nameEn": "Time Traveling Ninja",
+      "category": "hero"
+    },
+    "SpecialForces": {
+      "nameVi": "Đặc nhiệm (Special Forces)",
+      "nameEn": "Special Forces",
+      "category": "hero"
+    },
+    "Airbender": {
+      "nameVi": "Khí công sư (Airbender)",
+      "nameEn": "Airbender",
+      "category": "hero"
+    },
+    "Warlock": {
+      "nameVi": "Ác ma sư (Demonmancer)",
+      "nameEn": "Demonmancer",
+      "category": "hero"
+    },
+    "Miner": {
+      "nameVi": "Thợ mỏ (Miner)",
+      "nameEn": "Miner",
+      "category": "hero"
+    },
+    "TrapMaster": {
+      "nameVi": "Bậc thầy bẫy (Trap Master)",
+      "nameEn": "Trap Master",
+      "category": "hero"
+    },
+    "CostumePrince": {
+      "nameVi": "Hoàng tử hóa trang (Costume Prince)",
+      "nameEn": "Costume Prince",
+      "category": "hero"
+    },
+    "Doctor": {
+      "nameVi": "Nhà vật lý (Physicist)",
+      "nameEn": "Physicist",
+      "category": "hero"
+    },
+    "SwordMaster": {
+      "nameVi": "Kiếm thánh (Sword Master)",
+      "nameEn": "Sword Master",
+      "category": "hero"
+    },
+    "Lancer": {
+      "nameVi": "Thương thủ (Lancer)",
+      "nameEn": "Lancer",
+      "category": "hero"
+    },
+    "Warliege": {
+      "nameVi": "Chiến tướng (Warliege)",
+      "nameEn": "Warliege",
+      "category": "hero"
+    },
+    "ArcaneKnight": {
+      "nameVi": "Hiệp sĩ Bí ẩn (Arcane Knight)",
+      "nameEn": "Arcane Knight",
+      "category": "hero"
+    },
+    "Astrologist": {
+      "nameVi": "Chiêm tinh gia (Astromancer)",
+      "nameEn": "Astromancer",
+      "category": "hero"
+    },
+    "Fighter": {
+      "nameVi": "Võ sĩ (Fighter)",
+      "nameEn": "Fighter",
+      "category": "hero"
+    },
+    "Joker": {
+      "nameVi": "Ảo thuật gia (Trickster / Joker)",
+      "nameEn": "Trickster",
+      "category": "hero"
+    },
+    "Bard": {
+      "nameVi": "Thi sĩ (Bard)",
+      "nameEn": "Bard",
+      "category": "hero"
+    },
+    "Shooter": {
+      "nameVi": "Xạ thủ (Gunner)",
+      "nameEn": "Gunner",
+      "category": "hero"
+    },
+    "AiGirl": {
+      "nameVi": "Nữ cơ giới (Machina / AiGirl)",
+      "nameEn": "Machina",
+      "category": "hero"
+    },
+    "Captain": {
+      "nameVi": "Thuyền trưởng (Captain)",
+      "nameEn": "Captain",
+      "category": "hero"
+    },
+    "YinYang": {
+      "nameVi": "Âm Dương sư (YinYang)",
+      "nameEn": "YinYang",
+      "category": "hero"
+    },
+    "GunsExpert": {
+      "nameVi": "Chuyên gia súng đạn (GunsExpert)",
+      "nameEn": "GunsExpert",
+      "category": "hero"
+    },
+    "LadyChef": {
+      "nameVi": "Nữ đầu bếp (LadyChef)",
+      "nameEn": "LadyChef",
+      "category": "hero"
+    },
+    "Cat": {
+      "nameVi": "Mèo Chilly (Cat)",
+      "nameEn": "Chilly",
+      "category": "pet"
+    },
+    "Dog": {
+      "nameVi": "Chó con (Dog)",
+      "nameEn": "Dog",
+      "category": "pet"
+    },
+    "Pig": {
+      "nameVi": "Heo con (Pig)",
+      "nameEn": "Pig",
+      "category": "pet"
+    },
+    "Slime": {
+      "nameVi": "Slime xanh (Slime)",
+      "nameEn": "Slime",
+      "category": "pet"
+    },
+    "Panda": {
+      "nameVi": "Gấu trúc (Panda)",
+      "nameEn": "Panda",
+      "category": "pet"
+    },
+    "Rabbit": {
+      "nameVi": "Thỏ trắng (Rabbit)",
+      "nameEn": "Rabbit",
+      "category": "pet"
+    },
+    "CanPig": {
+      "nameVi": "Heo đóng hộp (CanPig)",
+      "nameEn": "CanPig",
+      "category": "pet"
+    },
+    "TapTap": {
+      "nameVi": "Tarot / TapTap",
+      "nameEn": "TapTap",
+      "category": "pet"
+    },
+    "Pet4399": {
+      "nameVi": "Pet 4399",
+      "nameEn": "Pet4399",
+      "category": "pet"
+    },
+    "Gugu": {
+      "nameVi": "Bồ câu (Gugu)",
+      "nameEn": "Pigeon",
+      "category": "pet"
+    },
+    "Owl": {
+      "nameVi": "Cú mèo (Owl)",
+      "nameEn": "Owl",
+      "category": "pet"
+    },
+    "Seal": {
+      "nameVi": "Hải cẩu (Seal)",
+      "nameEn": "Baby Seal",
+      "category": "pet"
+    },
+    "Bug": {
+      "nameVi": "Bọ lỗi cổ truyền (Inherited Bug)",
+      "nameEn": "Inherited Bug",
+      "category": "pet"
+    },
+    "Bat": {
+      "nameVi": "Dơi con (Bat)",
+      "nameEn": "Bat",
+      "category": "pet"
+    },
+    "Hippo": {
+      "nameVi": "Hà mã hồng (Hippo)",
+      "nameEn": "Hippo",
+      "category": "pet"
+    },
+    "Tengo": {
+      "nameVi": "Tiểu Thiên Cẩu (Tengo)",
+      "nameEn": "Mini Tengu",
+      "category": "pet"
+    },
+    "Hide": {
+      "nameVi": "Heo đen (Hide)",
+      "nameEn": "Hide",
+      "category": "pet"
+    },
+    "Pug": {
+      "nameVi": "Chó Pug (Pug)",
+      "nameEn": "Pug",
+      "category": "pet"
+    },
+    "Corgi": {
+      "nameVi": "Chó Corgi (Corgi)",
+      "nameEn": "Corgi",
+      "category": "pet"
+    },
+    "Cat1": {
+      "nameVi": "Mèo Mướp (Cat1)",
+      "nameEn": "Tabby Cat",
+      "category": "pet"
+    },
+    "Cat2": {
+      "nameVi": "Mèo Tam Thể (Cat2)",
+      "nameEn": "Calico Cat",
+      "category": "pet"
+    },
+    "Rabbit1": {
+      "nameVi": "Thỏ Nâu (Rabbit1)",
+      "nameEn": "Brown Rabbit",
+      "category": "pet"
+    },
+    "Pig1": {
+      "nameVi": "Heo Hồng (Pig1)",
+      "nameEn": "Pink Pig",
+      "category": "pet"
+    },
+    "LiangSir": {
+      "nameVi": "Mèo Lương (LiangSir)",
+      "nameEn": "LiangSir",
+      "category": "pet"
+    },
+    "Blagny": {
+      "nameVi": "Mèo Đen Blagny",
+      "nameEn": "Blagny",
+      "category": "pet"
+    },
+    "Tortoise": {
+      "nameVi": "Rùa con (Tortoise)",
+      "nameEn": "Tortoise",
+      "category": "pet"
+    },
+    "Serenade": {
+      "nameVi": "Học giả đêm (Serenade)",
+      "nameEn": "Serenade",
+      "category": "pet"
+    },
+    "Dog1": {
+      "nameVi": "Chó Shiba (Dog1)",
+      "nameEn": "Shiba Inu",
+      "category": "pet"
+    },
+    "Cat3": {
+      "nameVi": "Mèo Trắng (Cat3)",
+      "nameEn": "White Cat",
+      "category": "pet"
+    },
+    "Cat4": {
+      "nameVi": "Mèo Xám (Cat4)",
+      "nameEn": "Grey Cat",
+      "category": "pet"
+    },
+    "Dog2": {
+      "nameVi": "Chó Husky (Dog2)",
+      "nameEn": "Husky",
+      "category": "pet"
+    },
+    "Dog3": {
+      "nameVi": "Chó Vàng (Dog3)",
+      "nameEn": "Golden Dog",
+      "category": "pet"
+    },
+    "dragon": {
+      "nameVi": "Rồng lửa (Dragon)",
+      "nameEn": "Dragon",
+      "category": "pet"
+    },
+    "Cat5": {
+      "nameVi": "Mèo Cam (Cat5)",
+      "nameEn": "Orange Cat",
+      "category": "pet"
+    },
+    "Cat6": {
+      "nameVi": "Mèo Xiêm (Cat6)",
+      "nameEn": "Siamese Cat",
+      "category": "pet"
+    },
+    "TenOff": {
+      "nameVi": "Mèo TenOff",
+      "nameEn": "TenOff",
+      "category": "pet"
+    },
+    "RushDuck": {
+      "nameVi": "Vịt xung phong (RushDuck)",
+      "nameEn": "Rush Duck",
+      "category": "pet"
+    },
+    "SacaSaca": {
+      "nameVi": "SacaSaca",
+      "nameEn": "SacaSaca",
+      "category": "pet"
+    },
+    "Cat7": {
+      "nameVi": "Mèo Tuyết (Cat7)",
+      "nameEn": "Snow Cat",
+      "category": "pet"
+    },
+    "Hammer": {
+      "nameVi": "Búa con (Hammer)",
+      "nameEn": "Hammer",
+      "category": "pet"
+    },
+    "Zongzi": {
+      "nameVi": "Bánh ú (Zongzi)",
+      "nameEn": "Zongzi",
+      "category": "pet"
+    },
+    "JiaoDirector": {
+      "nameVi": "Đạo diễn Giao (JiaoDirector)",
+      "nameEn": "Director Jiao",
+      "category": "pet"
+    },
+    "FeatureBug": {
+      "nameVi": "Bọ Tính Năng (FeatureBug)",
+      "nameEn": "Feature Bug",
+      "category": "pet"
+    },
+    "CoinPig": {
+      "nameVi": "Heo đất Vàng (CoinPig)",
+      "nameEn": "Coin Pig",
+      "category": "pet"
+    },
+    "FireCat": {
+      "nameVi": "Mèo Lửa (FireCat)",
+      "nameEn": "Fire Cat",
+      "category": "pet"
+    },
+    "MiniSlime": {
+      "nameVi": "Slime Mini (MiniSlime)",
+      "nameEn": "Mini Slime",
+      "category": "pet"
+    },
+    "ZongziBro": {
+      "nameVi": "Anh Bánh Ú (ZongziBro)",
+      "nameEn": "Zongzi Bro",
+      "category": "pet"
+    },
+    "Mahhmot": {
+      "nameVi": "Ma Mút (Mahhmot)",
+      "nameEn": "Mammoth",
+      "category": "pet"
+    },
+    "Capybara": {
+      "nameVi": "Chuột lang nước (Capybara)",
+      "nameEn": "Capybara",
+      "category": "pet"
+    },
+    "ShanghaiTower": {
+      "nameVi": "Tháp Thượng Hải (ShanghaiTower)",
+      "nameEn": "Shanghai Tower",
+      "category": "pet"
+    },
+    "TrainerRobot": {
+      "nameVi": "Robot Huấn Luyện (TrainerRobot)",
+      "nameEn": "Trainer Robot",
+      "category": "pet"
+    },
+    "FireSnowman": {
+      "nameVi": "Người tuyết Lửa (FireSnowman)",
+      "nameEn": "Fire Snowman",
+      "category": "pet"
+    },
+    "ChillyGo": {
+      "nameVi": "ChillyGo",
+      "nameEn": "ChillyGo",
+      "category": "pet"
+    },
+    "Nian": {
+      "nameVi": "Niên Thú (Nian)",
+      "nameEn": "Nian",
+      "category": "pet"
+    },
+    "CatMecha": {
+      "nameVi": "Mèo Cơ Giáp (CatMecha)",
+      "nameEn": "CatMecha",
+      "category": "pet"
+    },
+    "EscapeMonkey": {
+      "nameVi": "Khỉ Đảo Điên (EscapeMonkey)",
+      "nameEn": "EscapeMonkey",
+      "category": "pet"
+    },
+    "FishChipKing": {
+      "nameVi": "Vua Cá Khô (FishChipKing)",
+      "nameEn": "FishChipKing",
+      "category": "pet"
+    },
+    "Chest": {
+      "nameVi": "Rương trang bị (Chest)",
+      "nameEn": "Chest",
+      "category": "room"
+    },
+    "Safe": {
+      "nameVi": "Két sắt (Safe)",
+      "nameEn": "Safe",
+      "category": "room"
+    },
+    "Book": {
+      "nameVi": "Giá sách (Book)",
+      "nameEn": "Bookshelf",
+      "category": "room"
+    },
+    "Planet": {
+      "nameVi": "Cây cảnh (Plant)",
+      "nameEn": "Plant",
+      "category": "room"
+    },
+    "CatFood": {
+      "nameVi": "Đồ ăn thú cưng (CatFood)",
+      "nameEn": "Pet Food",
+      "category": "room"
+    },
+    "material_wood": {
+      "nameVi": "Gỗ (Timber)",
+      "nameEn": "Timber",
+      "category": "material"
+    },
+    "material_iron": {
+      "nameVi": "Đá sắt (Ironstone)",
+      "nameEn": "Ironstone",
+      "category": "material"
+    },
+    "material_gear": {
+      "nameVi": "Linh kiện (Parts)",
+      "nameEn": "Parts",
+      "category": "material"
+    },
+    "material_battery": {
+      "nameVi": "Pin (Battery)",
+      "nameEn": "Battery",
+      "category": "material"
+    },
+    "material_grain": {
+      "nameVi": "Chất hữu cơ (Organic Matter)",
+      "nameEn": "Organic Matter",
+      "category": "material"
+    },
+    "material_fertilize": {
+      "nameVi": "Phân bón (Fertilizer)",
+      "nameEn": "Fertilizer",
+      "category": "material"
+    },
+    "material_ticket": {
+      "nameVi": "Vé dùng thử miễn phí (Free Trial Voucher)",
+      "nameEn": "Free Trial Voucher",
+      "category": "ticket"
+    },
+    "material_ticket_bossrush": {
+      "nameVi": "Lông vũ Valkyrie (Boss Rush)",
+      "nameEn": "Feather of Valkyrie",
+      "category": "ticket"
+    },
+    "material_magic_red": {
+      "nameVi": "Mảnh phép Đỏ",
+      "nameEn": "Magic Fragment Red",
+      "category": "fragment"
+    },
+    "material_magic_blue": {
+      "nameVi": "Mảnh phép Xanh dương",
+      "nameEn": "Magic Fragment Blue",
+      "category": "fragment"
+    },
+    "material_magic_green": {
+      "nameVi": "Mảnh phép Xanh lá",
+      "nameEn": "Magic Fragment Green",
+      "category": "fragment"
+    },
+    "material_magic_purple": {
+      "nameVi": "Mảnh phép Tím",
+      "nameEn": "Magic Fragment Purple",
+      "category": "fragment"
+    },
+    "material_magic_black": {
+      "nameVi": "Mảnh phép Hắc diện thạch",
+      "nameEn": "Magic Fragment Obsidian",
+      "category": "fragment"
+    },
+    "material_magic_cyan": {
+      "nameVi": "Mảnh phép Lam ngọc",
+      "nameEn": "Magic Fragment Cyan",
+      "category": "fragment"
+    },
+    "material_magic_orange": {
+      "nameVi": "Mảnh phép Cam",
+      "nameEn": "Magic Fragment Orange",
+      "category": "fragment"
+    },
+    "material_cell": {
+      "nameVi": "Tế bào (Cells)",
+      "nameEn": "Cells",
+      "category": "material"
+    },
+    "material_fish": {
+      "nameVi": "Cá khô",
+      "nameEn": "Fish Chips",
+      "category": "material"
+    },
+    "material_bp_point": {
+      "nameVi": "Điểm Battle Pass",
+      "nameEn": "BP Point",
+      "category": "material"
+    },
+    "material_ancient_weapon_fragment": {
+      "nameVi": "Mảnh vũ khí cổ đại",
+      "nameEn": "Ancient Weapon Fragment",
+      "category": "fragment"
+    },
+    "material_jewelry_fragment": {
+      "nameVi": "Mảnh trang sức",
+      "nameEn": "Jewelry Fragment",
+      "category": "fragment"
+    },
+    "material_generic_weapon_fragment": {
+      "nameVi": "Mảnh tiến hóa vũ khí chung",
+      "nameEn": "Generic Weapon Fragment",
+      "category": "fragment"
+    },
+    "material_fragment_c6h8o6": {
+      "nameVi": "Mảnh C6H8O6",
+      "nameEn": "C6H8O6 Fragment",
+      "category": "fragment"
+    },
+    "material_fragment_zulan": {
+      "nameVi": "Mảnh Zulan",
+      "nameEn": "Zulan Fragment",
+      "category": "fragment"
+    },
+    "material_mech_fragment_m_mech_8": {
+      "nameVi": "Mảnh Cơ Giáp M-Mech 8",
+      "nameEn": "M-Mech 8 Fragment",
+      "category": "fragment"
+    },
+    "material_mech_fragment_m_mech_coin": {
+      "nameVi": "Mảnh Cơ Giáp Đồng Xu",
+      "nameEn": "Coin Mech Fragment",
+      "category": "fragment"
+    },
+    "material_mech_fragment_m_mecha_normal_2s": {
+      "nameVi": "Mảnh Cơ Giáp Normal 2S",
+      "nameEn": "Mecha Normal 2S Fragment",
+      "category": "fragment"
+    },
+    "material_mech_fragment_m_mecha_normal_b": {
+      "nameVi": "Mảnh Cơ Giáp Normal B",
+      "nameEn": "Mecha Normal B Fragment",
+      "category": "fragment"
+    },
+    "material_mech_fragment_m_mecha_normal_d": {
+      "nameVi": "Mảnh Cơ Giáp Normal D",
+      "nameEn": "Mecha Normal D Fragment",
+      "category": "fragment"
+    },
+    "material_mech_fragment_m_mecha_normal_e": {
+      "nameVi": "Mảnh Cơ Giáp Normal E",
+      "nameEn": "Mecha Normal E Fragment",
+      "category": "fragment"
+    },
+    "material_tape_doctor_12": {
+      "nameVi": "Băng nhạc Nhà Vật Lý #12",
+      "nameEn": "Tape: Physicist #12",
+      "category": "tape"
+    },
+    "material_tape_transcendent_5": {
+      "nameVi": "Băng nhạc Siêu Giới Giả #5",
+      "nameEn": "Tape: Inter-dimension Traveler #5",
+      "category": "tape"
+    },
+    "hopper_ticket": {
+      "nameVi": "Vé Máy Gắp (Hopper Ticket)",
+      "nameEn": "Hopper Ticket",
+      "category": "ticket"
+    },
+    "postman_upgrade": {
+      "nameVi": "Nâng cấp Người đưa thư",
+      "nameEn": "Postman Upgrade",
+      "category": "ticket"
+    },
+    "plant_gem_tree_seed": {
+      "nameVi": "Hạt Cây Đá Quý (Gem Tree)",
+      "nameEn": "Gem Tree Seed",
+      "category": "seed"
+    },
+    "plant_gem_flower_seed": {
+      "nameVi": "Hạt Hoa Đá Quý (Gem Flower)",
+      "nameEn": "Gem Flower Seed",
+      "category": "seed"
+    },
+    "plant_dragon_tree_seed": {
+      "nameVi": "Hạt Cây Trái Rồng (Dragon Fruit Tree)",
+      "nameEn": "Dragon Fruit Tree Seed",
+      "category": "seed"
+    },
+    "plant_mandrake_seed": {
+      "nameVi": "Hạt Nhân Sâm Độc (Mandrake)",
+      "nameEn": "Mandrake Seed",
+      "category": "seed"
+    },
+    "plant_cactus_seed": {
+      "nameVi": "Hạt Xương Rồng (Cactus)",
+      "nameEn": "Cactus Seed",
+      "category": "seed"
+    },
+    "plant_caterpillar_fungus_seed": {
+      "nameVi": "Hạt Đông Trùng Hạ Thảo",
+      "nameEn": "Caterpillar Fungus Seed",
+      "category": "seed"
+    },
+    "plant_worm_seed": {
+      "nameVi": "Hạt Đông Trùng (Caterpillar Fungus)",
+      "nameEn": "Caterpillar Fungus Seed",
+      "category": "seed"
+    },
+    "plant_iron_tree_seed": {
+      "nameVi": "Hạt Cây Sắt (Ironwood)",
+      "nameEn": "Ironwood Seed",
+      "category": "seed"
+    },
+    "plant_gear_flower_seed": {
+      "nameVi": "Hạt Hoa Bánh Răng (Gear Flower)",
+      "nameEn": "Gear Flower Seed",
+      "category": "seed"
+    },
+    "plant_magic_flower_seed": {
+      "nameVi": "Hạt Hoa Phép (Magic Flower)",
+      "nameEn": "Magic Flower Seed",
+      "category": "seed"
+    },
+    "plant_fantastic_flower_seed": {
+      "nameVi": "Hạt Hoa Kỳ Diệu (Fantastic Flower)",
+      "nameEn": "Fantastic Flower Seed",
+      "category": "seed"
+    },
+    "plant_heptacolor_seed": {
+      "nameVi": "Hạt Hoa Thất Sắc (Heptacolor Viola)",
+      "nameEn": "Heptacolor Viola Seed",
+      "category": "seed"
+    },
+    "plant_mirror_plane_flower_seed": {
+      "nameVi": "Hạt Hoa Kính (Mirror Flower)",
+      "nameEn": "Mirror Flower Seed",
+      "category": "seed"
+    },
+    "plant_binary_tree_seed": {
+      "nameVi": "Hạt Cây Nhị Phân (Binary Tree)",
+      "nameEn": "Binary Tree Seed",
+      "category": "seed"
+    },
+    "plant_banboo_seed": {
+      "nameVi": "Hạt Tre (Bamboo)",
+      "nameEn": "Bamboo Seed",
+      "category": "seed"
+    },
+    "plant_carrot_seed": {
+      "nameVi": "Hạt Cà Rốt (Carrot)",
+      "nameEn": "Carrot Seed",
+      "category": "seed"
+    },
+    "plant_watermelon_seed": {
+      "nameVi": "Hạt Dưa Hấu (Watermelon)",
+      "nameEn": "Watermelon Seed",
+      "category": "seed"
+    },
+    "plant_pumpkin_seed": {
+      "nameVi": "Hạt Bí Ngô (Pumpkin)",
+      "nameEn": "Pumpkin Seed",
+      "category": "seed"
+    },
+    "plant_lotus_seed": {
+      "nameVi": "Hạt Hoa Sen (Lotus)",
+      "nameEn": "Lotus Seed",
+      "category": "seed"
+    },
+    "plant_rainbow_grass_seed": {
+      "nameVi": "Hạt Cỏ Cầu Vồng (Rainbow Grass)",
+      "nameEn": "Rainbow Grass Seed",
+      "category": "seed"
+    },
+    "plant_rosemary_seed": {
+      "nameVi": "Hạt Hương Thảo (Rosemary)",
+      "nameEn": "Rosemary Seed",
+      "category": "seed"
+    },
+    "plant_lavender_seed": {
+      "nameVi": "Hạt Oải Hương (Lavender)",
+      "nameEn": "Lavender Seed",
+      "category": "seed"
+    },
+    "plant_mushroom_gold_seed": {
+      "nameVi": "Hạt Nấm Vàng (Golden Mushroom)",
+      "nameEn": "Golden Mushroom Seed",
+      "category": "seed"
+    },
+    "IcyRing": {
+      "nameVi": "Nhẫn Băng Giá",
+      "nameEn": "Icy Ring",
+      "category": "jewelry"
+    },
+    "CritDamageRing": {
+      "nameVi": "Nhẫn Sát thương Chí mạng",
+      "nameEn": "Crit Damage Ring",
+      "category": "jewelry"
+    },
+    "ArmorStunNecklace": {
+      "nameVi": "Vòng cổ Choáng Giáp",
+      "nameEn": "Armor Stun Necklace",
+      "category": "jewelry"
+    },
+    "EnergyHealthRing": {
+      "nameVi": "Nhẫn Hồi Máu & Năng lượng",
+      "nameEn": "Energy Health Ring",
+      "category": "jewelry"
+    },
+    "ProjectileDamageTotem": {
+      "nameVi": "Vật tổ Đạn Đạo",
+      "nameEn": "Projectile Damage Totem",
+      "category": "jewelry"
+    },
+    "PetDefenceTalisman": {
+      "nameVi": "Bùa Hộ Mệnh Thú Cưng",
+      "nameEn": "Pet Defence Talisman",
+      "category": "jewelry"
+    },
+    "SpeedDamageRing": {
+      "nameVi": "Nhẫn Tốc Độ & Sát Thương",
+      "nameEn": "Speed Damage Ring",
+      "category": "jewelry"
+    },
+    "FirePoisonNecklace": {
+      "nameVi": "Vòng cổ Lửa & Độc",
+      "nameEn": "Fire Poison Necklace",
+      "category": "jewelry"
+    },
+    "ShieldDamageBadge": {
+      "nameVi": "Huy hiệu Khiên & Sát Thương",
+      "nameEn": "Shield Damage Badge",
+      "category": "jewelry"
+    },
+    "KillBoss": {
+      "nameVi": "Trang sức Diệt Boss",
+      "nameEn": "Kill Boss Jewelry",
+      "category": "jewelry"
+    },
+    "ReplaceWeapon": {
+      "nameVi": "Trang sức Đổi Vũ Khí",
+      "nameEn": "Replace Weapon Jewelry",
+      "category": "jewelry"
+    },
+    "DestroyBox": {
+      "nameVi": "Trang sức Phá Rương",
+      "nameEn": "Destroy Box",
+      "category": "jewelry"
+    },
+    "EatEnemy": {
+      "nameVi": "Trang sức Nuốt Quái",
+      "nameEn": "Eat Enemy",
+      "category": "jewelry"
+    },
+    "SkillEnhance": {
+      "nameVi": "Trang sức Cường Hóa Kỹ Năng",
+      "nameEn": "Skill Enhance",
+      "category": "jewelry"
+    },
+    "EnergyRegen": {
+      "nameVi": "Trang sức Hồi Năng lượng",
+      "nameEn": "Energy Regen",
+      "category": "jewelry"
+    },
+    "MuscleReindeer": {
+      "nameVi": "Tuần Lộc Cơ Bắp (MuscleReindeer)",
+      "nameEn": "Muscle Reindeer",
+      "category": "pet"
+    },
+    "material_tape_aigirl_10": {
+      "nameVi": "Băng nhạc Cơ Giới Cơ 10 (AiGirl 10)",
+      "nameEn": "Music tape Machina 10",
+      "category": "tape"
+    },
+    "material_tape_boss_root_node": {
+      "nameVi": "Băng nhạc Boss Nút Gốc (Root Node)",
+      "nameEn": "Music tape Boss Root Node",
+      "category": "tape"
+    },
+    "material_tape_level_3d_cyber": {
+      "nameVi": "Băng nhạc Trung Tâm Dữ Liệu (Cyber)",
+      "nameEn": "Music tape Data Center (Cyber)",
+      "category": "tape"
+    },
+    "material_tape_level_3d_reality": {
+      "nameVi": "Băng nhạc Trung Tâm Dữ Liệu (Reality)",
+      "nameEn": "Music tape Data Center (Reality)",
+      "category": "tape"
+    }
   }
 }

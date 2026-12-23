@@ -10,6 +10,8 @@ data class GameProfile(
     val displayName: String,
     val developer: String = "",
     val engine: String = "unity",
+    val supportedGameVersion: String = "",
+    val supportedVersionCodes: List<Long> = emptyList(),
     val packages: List<String> = emptyList(),
     val paths: GamePaths = GamePaths(),
     val codecs: Map<String, CodecDefinition> = emptyMap(),

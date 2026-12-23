@@ -166,7 +166,10 @@ fun SettingsScreen(
                     else bi("Chưa cấp", "Not granted", lang))
                 DiagnosticRow(bi("Thiết bị", "Device", lang), "${info.emulatorType.displayName} · Android ${info.androidRelease} (API ${info.androidApi})")
                 DiagnosticRow(bi("Ứng dụng", "App", lang), "npdmVNEditor v$version")
-                DiagnosticRow(bi("Trò chơi", "Game", lang), "Soul Knight 8.8.1")
+                val gameVerText = state.installedGameVersion?.let {
+                    "Soul Knight ${it.summaryLabel(lang)}"
+                } ?: "Soul Knight ${state.supportedGameVersion}"
+                DiagnosticRow(bi("Trò chơi", "Game", lang), gameVerText)
                 DiagnosticRow(bi("Tác giả", "Author", lang), "Nguyễn Phan Đức Mạnh")
                 var details by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                 TextButton(onClick = { details = !details }) {
@@ -257,7 +260,7 @@ fun SettingsScreen(
                 )
                 val pInfo = state.presetOverrideInfo
                 Text(
-                    text = presetSummary(pInfo, lang),
+                    text = presetSummary(pInfo, lang, state.supportedGameVersion),
                     style = MaterialTheme.typography.bodySmall
                 )
                 FlowRow(
@@ -275,6 +278,14 @@ fun SettingsScreen(
                         enabled = !state.isBusyPreset
                     ) {
                         Text(bi("Nhập tệp Preset JSON", "Import Preset JSON", lang))
+                    }
+                    if (pInfo.canUndoPrevious) {
+                        OutlinedButton(
+                            onClick = viewModel::undoLastPresetOverride,
+                            enabled = !state.isBusyPreset
+                        ) {
+                            Text(bi("Quay lại bộ trước", "Undo Last", lang))
+                        }
                     }
                     if (pInfo.hasOverride) {
                         OutlinedButton(
@@ -428,6 +439,61 @@ fun SettingsScreen(
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    state.pendingPresetImport?.let { preview ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissPresetImportPreview,
+            title = { Text(bi("Xem trước gộp Preset JSON", "Review Preset JSON Import", lang)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        bi(
+                            "Nhóm hợp lệ: ${preview.validGroups} · Mục mới: ${preview.addedEntries} · Đã có sẵn: ${preview.duplicateEntries} · Bỏ qua: ${preview.skippedEntries}",
+                            "Valid groups: ${preview.validGroups} · New entries: ${preview.addedEntries} · Existing: ${preview.duplicateEntries} · Skipped: ${preview.skippedEntries}",
+                            lang
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        bi(
+                            "Bộ mở rộng cũ (nếu có) sẽ được lưu dự phòng để quay lại bất cứ lúc nào.",
+                            "Your previous extension pack (if any) will be kept so you can undo anytime.",
+                            lang
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (preview.warnings.isNotEmpty()) {
+                        HorizontalDivider()
+                        preview.warnings.take(10).forEach { w ->
+                            Text("• $w", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                        }
+                        if (preview.warnings.size > 10) {
+                            Text(
+                                bi("… và ${preview.warnings.size - 10} cảnh báo khác.", "… and ${preview.warnings.size - 10} more warning(s).", lang),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = viewModel::confirmPresetImport) {
+                    Text(bi("Gộp vào Preset", "Merge Preset", lang))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissPresetImportPreview) {
+                    Text(bi("Hủy", "Cancel", lang))
+                }
+            }
+        )
     }
 
     if (showLogDialog) {

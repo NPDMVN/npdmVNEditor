@@ -41,11 +41,12 @@ pub fn create_backup(
     if let Some(parent) = target_path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let tmp_path = target_path.with_extension("skdb.tmp");
+    // Concurrent creators must never share a partial ZIP or replace an existing backup.
+    let tmp_path = target_path.with_extension(format!("skdb.{:032x}.tmp", rand::random::<u128>()));
+    let file = File::options().write(true).create_new(true).open(&tmp_path)?;
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
     let write_res: Result<BackupManifest> = (|| {
-        let file = File::create(&tmp_path)?;
         let mut zip = ZipWriter::new(file);
         let mut entries = Vec::new();
 
@@ -110,15 +111,18 @@ pub fn create_backup(
         zip.start_file(MANIFEST_NAME, options)
             .map_err(|e| DmeditError::Backup(e.to_string()))?;
         zip.write_all(&manifest_json)?;
-        zip.finish().map_err(|e| DmeditError::Backup(e.to_string()))?;
+        zip.finish().map_err(|e| DmeditError::Backup(e.to_string()))?.sync_all()?;
+        // Reserve exclusively, including on emulated storage that does not support hard links.
+        drop(File::options().write(true).create_new(true).open(target_path)?);
+        if let Err(err) = fs::rename(&tmp_path, target_path) {
+            let _ = fs::remove_file(target_path);
+            return Err(err.into());
+        }
         Ok(manifest)
     })();
 
     match write_res {
-        Ok(manifest) => {
-            fs::rename(&tmp_path, target_path)?;
-            Ok(manifest)
-        }
+        Ok(manifest) => Ok(manifest),
         Err(e) => {
             let _ = fs::remove_file(&tmp_path);
             Err(e)
@@ -395,6 +399,30 @@ mod tests {
         assert!(inspect_backup(&path).is_err());
         assert!(verify_and_read_entry(&path, "files/game.data").is_err());
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn backup_creation_never_replaces_an_existing_archive_even_with_concurrent_writers() {
+        let dir = std::env::temp_dir().join(format!("skdb_collision_{}", rand::random::<u64>()));
+        let path = dir.join("same.skdb");
+        let profile: GameProfile = serde_json::from_str(r#"{"id":"test","displayName":"Test"}"#).unwrap();
+        let write = |value| {
+            let files = BTreeMap::from([("game.data".to_owned(), vec![value])]);
+            create_backup(&path, &profile, "test", &files, None, false, "1.5.1")
+        };
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| write(1));
+            let second = scope.spawn(|| write(2));
+            let a = first.join().unwrap().is_ok();
+            let b = second.join().unwrap().is_ok();
+            assert_ne!(a, b);
+            assert_eq!(verify_and_read_entry(&path, "files/game.data").unwrap(), vec![if a {1} else {2}]);
+        });
+        let before = fs::read(&path).unwrap();
+        assert!(write(3).is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

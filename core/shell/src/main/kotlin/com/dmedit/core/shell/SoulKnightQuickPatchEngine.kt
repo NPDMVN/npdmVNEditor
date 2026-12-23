@@ -48,13 +48,13 @@ data class QuickModTargets(
 )
 
 data class PresetCounts(
-    val materials: Int = 145,
+    val materials: Int = 149,
     val seeds: Int = 47,
-    val blueprints: Int = 291,
+    val blueprints: Int = 294,
     val tickets: Int = 229,
     val mythicWeapons: Int = 28,
     val jewelry: Int = 15,
-    val weaponEvolutions: Int = 182,
+    val weaponEvolutions: Int = 190,
     val forgeWeapons: Int = 1083,
     val seasonChips: Int = 20,
     val monsters: Int = 25,
@@ -81,13 +81,14 @@ data class QuickModScanResult(
     val preferModernFormat: Boolean = true,
     val targets: QuickModTargets = QuickModTargets(),
     val availableHeroes: List<HeroOption> = emptyList(),
-    val availablePetsCount: Int = 58,
+    val availablePetsCount: Int = 59,
     val defaultShadowFiles: List<String> = emptyList(),
     val presetCounts: PresetCounts = PresetCounts(),
     val installedPackages: List<String> = emptyList(),
     // The picker must stay usable even if the selected game hasn't created its save yet.
     val selectedPackage: String = packageName,
-    val localFishChips: Long? = null
+    val localFishChips: Long? = null,
+    val installedGameVersion: InstalledGameVersion? = null
 )
 
 data class CloudSafetyReport(
@@ -147,6 +148,7 @@ data class QuickModPlan(
     val unlockEscapeCraftBlueprints: Boolean = true,
 
     // Tùy chọn an toàn & tự động hóa
+    val skipProtectedOwnershipItems: Boolean = true,
     val autoCreateMissingModeFiles: Boolean = true,
     val autoCreateSkdbBackup: Boolean = true
 ) {
@@ -247,6 +249,22 @@ data class QuickModPlan(
                 lang
             )
         }
+        val touchesProtected890 = !skipProtectedOwnershipItems && (
+            (unlockSkins && !gemSkinsOnly) || unlockPets || fullKillEffects || fullWeaponEvolutions
+        )
+        if (touchesProtected890) {
+            val groups = buildList {
+                if (unlockSkins && !gemSkinsOnly) add(bi("Skin nhân vật (c_37_s_10)", "Hero Skin (c_37_s_10)", lang))
+                if (unlockPets) add(bi("Thú cưng (MuscleReindeer)", "Pet (MuscleReindeer)", lang))
+                if (fullKillEffects) add(bi("Hiệu ứng kết liễu #9–10", "Kill Effects #9–10", lang))
+                if (fullWeaponEvolutions) add(bi("Skin vũ khí (weapon_012_s_1, weapon_300_s_1)", "Weapon Skins (weapon_012_s_1, weapon_300_s_1)", lang))
+            }
+            high += bi(
+                "Kiểm tra quyền sở hữu 8.9.0: 6 vật phẩm sự kiện Thời Trang Rực Rỡ (${groups.joinToString(", ")}) bị máy chủ xác thực trực tuyến — ghi vào save vẫn bị khóa và dễ báo lệch save. Khuyến nghị bật lại 'Bỏ qua 6 vật phẩm kiểm tra quyền sở hữu 8.9.0'.",
+                "8.9.0 Ownership Check: 6 Shining Wardrobe items (${groups.joinToString(", ")}) are server-verified — local save edits stay locked and may flag save discrepancy. Keep 'Skip 6 8.9.0 server-verified items' enabled.",
+                lang
+            )
+        }
         if (unlockHeroes || (unlockSkins && !gemSkinsOnly)) {
             med += bi(
                 "Lưu ý: ChillyRoom kiểm tra độc lập phía server (đặc biệt tướng/skin trả phí IAP). Để an toàn tối đa cho nick chính, hãy chọn preset 'No-IAP (Nick chính)' và luôn giữ sao lưu .skdb.",
@@ -255,28 +273,45 @@ data class QuickModPlan(
             )
         }
 
-        val protections = listOf(
-            bi(
-                "Tự khóa đúng tài khoản (UID) — không sửa nhầm dữ liệu mặc định",
-                "Locked strictly to your Account UID — never edits default files",
-                lang
-            ),
-            bi(
-                "Giữ chỉ số hợp lệ chuẩn game (tướng tối đa Lv.7, trang sức bền 100)",
-                "Keeps legitimate game limits (max Hero Lv.7, Jewelry durability 100)",
-                lang
-            ),
-            bi(
-                "Tự đồng bộ dữ liệu, kiểm tra lỗi file trước khi ghi & tạo bản hoàn tác",
-                "Auto-syncs data, verifies file integrity before saving & keeps rollback backup",
-                lang
-            ),
-            bi(
-                "Tác giả (Nguyễn Phan Đức Mạnh) không chịu trách nhiệm nếu tài khoản bị ban",
-                "Author (Nguyễn Phan Đức Mạnh) is not responsible for any account bans",
-                lang
+        val protections = buildList {
+            add(
+                bi(
+                    "Tự khóa đúng tài khoản (UID) — không sửa nhầm dữ liệu mặc định",
+                    "Locked strictly to your Account UID — never edits default files",
+                    lang
+                )
             )
-        )
+            if (skipProtectedOwnershipItems) {
+                add(
+                    bi(
+                        "Tự bỏ qua 6 vật phẩm kiểm tra quyền sở hữu 8.9.0 (c_37_s_10, MuscleReindeer, 2 hiệu ứng kết liễu, 2 skin vũ khí)",
+                        "Auto-skips all 6 Soul Knight 8.9.0 server-verified items (c_37_s_10, MuscleReindeer, 2 kill effects, 2 weapon skins)",
+                        lang
+                    )
+                )
+            }
+            add(
+                bi(
+                    "Giữ chỉ số hợp lệ chuẩn game (tướng tối đa Lv.7, trang sức bền 100)",
+                    "Keeps legitimate game limits (max Hero Lv.7, Jewelry durability 100)",
+                    lang
+                )
+            )
+            add(
+                bi(
+                    "Tự đồng bộ dữ liệu, kiểm tra lỗi file trước khi ghi & tạo bản hoàn tác",
+                    "Auto-syncs data, verifies file integrity before saving & keeps rollback backup",
+                    lang
+                )
+            )
+            add(
+                bi(
+                    "Tác giả (Nguyễn Phan Đức Mạnh) không chịu trách nhiệm nếu tài khoản bị ban",
+                    "Author (Nguyễn Phan Đức Mạnh) is not responsible for any account bans",
+                    lang
+                )
+            )
+        }
 
         return CloudSafetyReport(
             highRiskWarnings = high,
@@ -330,11 +365,16 @@ data class QuickModPlan(
             unlockAllGameModes = true,
             unlockEscapeMapsAndBase = true,
             unlockEscapeCraftBlueprints = true,
+            skipProtectedOwnershipItems = true,
             autoCreateMissingModeFiles = true,
             autoCreateSkdbBackup = true
         )
 
-        fun offlineDefaults(): QuickModPlan = QuickModPlan(editEscapeMoney = true, expandEscapeStorage = true)
+        fun offlineDefaults(): QuickModPlan = QuickModPlan(
+            editEscapeMoney = true,
+            expandEscapeStorage = true,
+            skipProtectedOwnershipItems = false
+        )
 
         fun cloudSafeDefaults(): QuickModPlan = QuickModPlan(
             unlockHeroes = true,
@@ -375,6 +415,7 @@ data class QuickModPlan(
             unlockAllGameModes = true,
             unlockEscapeMapsAndBase = true,
             unlockEscapeCraftBlueprints = true,
+            skipProtectedOwnershipItems = true,
             autoCreateMissingModeFiles = true,
             autoCreateSkdbBackup = true
         )
@@ -469,13 +510,15 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             val result = resolveTarget(source, snapshot.names, snapshot.accounts.summary, pin,
                 if (resume && previous.packageName == source.pkg) previous.detectedActiveUid else null)
             val counts = loadCurrentPresetCounts()
+            val gameVer = context.installedGameVersion(source.pkg, env.bundle.profile)
             val enriched = if (cached === snapshot && result.targets == previous.targets && result.selectedUid == previous.selectedUid) {
                 result.copy(availableHeroes = previous.availableHeroes, availablePetsCount = previous.availablePetsCount,
-                    presetCounts = counts, localFishChips = previous.localFishChips)
+                    presetCounts = counts, localFishChips = previous.localFishChips, installedGameVersion = gameVer)
             } else {
                 val catalog = profileRepository.loadItemCatalog(env.bundle, "catalogs/items_vi_en.json")
                 val fish = async { readInventoryFish(env.bundle.profile, result.targets.itemFile) }
-                result.withGameDetails(env.bundle.profile, catalog).copy(presetCounts = counts, localFishChips = fish.await())
+                result.withGameDetails(env.bundle.profile, catalog)
+                    .copy(presetCounts = counts, localFishChips = fish.await(), installedGameVersion = gameVer)
             }
             session.publish(enriched, pin)
             enriched
@@ -493,6 +536,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
         val names = rootBackend.listFileNamesByMtimeFast(dir)
         val prefs = formatSyncer.accountSnapshot(profile, pkg)
         return resolveTarget(env.copy(root = root, pkg = pkg, filesDir = dir), names, prefs.summary, preferredUid)
+            .copy(installedGameVersion = context.installedGameVersion(pkg, profile))
     }
 
     private fun resolveTarget(
@@ -554,19 +598,20 @@ class SoulKnightQuickPatchEngine @Inject constructor(
         runCatching {
             val batch = coordinator.draft(scan)
             check(scan.packageName.isNotEmpty() && scan.filesDir.isNotEmpty()) { accountChanged() }
-            check(scan.hasRoot) { "Chưa có quyền Root để áp dụng sửa nhanh" }
+            check(scan.hasRoot) { bi("Chưa có quyền Root để áp dụng sửa nhanh", "Root access is required to apply Quick Mod") }
+            scan.installedGameVersion.requireWritable()
             check(scan.detectedActiveUid.isBlank() || scan.selectedUid.equals(scan.detectedActiveUid, true)) {
                 accountChanged()
             }
             check(!plan.hasMissingCurrency) {
                 bi("Hãy nhập số hoặc bỏ chọn ô tiền tệ đang trống.", "Enter an amount or uncheck the empty currency.")
             }
-            check(plan.selectedCount > 0) { "Hãy chọn ít nhất 1 mục trước khi áp dụng" }
+            check(plan.selectedCount > 0) { bi("Hãy chọn ít nhất 1 mục trước khi áp dụng", "Select at least 1 option before applying") }
 
-            val bundle = loadSoulKnightBundle() ?: error("Không tải được profile Soul Knight")
+            val bundle = loadSoulKnightBundle() ?: error(bi("Không tải được profile Soul Knight", "Unable to load Soul Knight profile"))
             val profile = bundle.profile
             val presets = profileRepository.loadPresetPack(bundle, SOUL_KNIGHT_PRESET_PATH)
-            check(presets.isNotEmpty()) { "Không tải được gói tài nguyên $SOUL_KNIGHT_PRESET_PATH" }
+            check(presets.isNotEmpty()) { bi("Không tải được gói tài nguyên $SOUL_KNIGHT_PRESET_PATH", "Unable to load preset pack $SOUL_KNIGHT_PRESET_PATH") }
 
             val skipped = plan.skippedGroups(scan)
             val createdPrefsFlags = linkedMapOf<String, Int>()
@@ -619,62 +664,30 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                         }
                         if (plan.unlockSkins) {
                             val skinLockObj = parsedGame.get("skinLock") as? JsonObject
-                            when {
-                                plan.gemSkinsOnly && skinLockObj != null -> {
-                                    // No-IAP mode: ONLY unlock gem-purchasable skins (Value > 1), skip paid/negative & special (0)
-
-                                    val gemOnlyLock = JsonObject(skinLockObj.mapValues { (heroKey, arrEl) ->
-                                        if (hasHeroFilter && heroKey !in heroFilter) return@mapValues arrEl
-                                        val arr = arrEl as? JsonArray ?: return@mapValues arrEl
-                                        JsonArray(arr.map { entryEl ->
-                                            val obj = entryEl as? JsonObject ?: return@map entryEl
-                                            val curVal = (obj["Value"] as? JsonPrimitive)?.intOrNull
-                                            if (curVal != null && curVal > 1) {
-
-                                                JsonObject(obj + ("Value" to JsonPrimitive(1)))
-                                            } else {
-                                                obj
-                                            }
-                                        })
+                            if (skinLockObj != null) {
+                                val patchedSkinLock = JsonObject(skinLockObj.mapValues { (heroKey, arrEl) ->
+                                    if (hasHeroFilter && heroKey !in heroFilter) return@mapValues arrEl
+                                    val arr = arrEl as? JsonArray ?: return@mapValues arrEl
+                                    JsonArray(arr.map { entryEl ->
+                                        val obj = entryEl as? JsonObject ?: return@map entryEl
+                                        val skinKey = (obj["Key"] as? JsonPrimitive)?.intOrNull
+                                        val curVal = (obj["Value"] as? JsonPrimitive)?.intOrNull
+                                        if (plan.skipProtectedOwnershipItems && skinKey != null &&
+                                            SoulKnightOwnershipProtection.isProtectedHeroSkin(heroKey, skinKey)
+                                        ) {
+                                            return@map obj
+                                        }
+                                        val shouldUnlock = when {
+                                            plan.gemSkinsOnly -> curVal != null && curVal > 1
+                                            plan.skipRestrictedSkins -> curVal != null && curVal != 0 && curVal > -6
+                                            else -> "Value" in obj
+                                        }
+                                        if (shouldUnlock) JsonObject(obj + ("Value" to JsonPrimitive(1))) else obj
                                     })
-                                    patch.set("$.skinLock", gemOnlyLock)
-
-                                }
-                                plan.skipRestrictedSkins && skinLockObj != null -> {
-
-                                    val safeSkinLock = JsonObject(skinLockObj.mapValues { (heroKey, arrEl) ->
-                                        if (hasHeroFilter && heroKey !in heroFilter) return@mapValues arrEl
-                                        val arr = arrEl as? JsonArray ?: return@mapValues arrEl
-                                        JsonArray(arr.map { entryEl ->
-                                            val obj = entryEl as? JsonObject ?: return@map entryEl
-                                            val curVal = (obj["Value"] as? JsonPrimitive)?.intOrNull
-                                            if (curVal == null || curVal == 0 || curVal <= -6) {
-
-                                                obj
-                                            } else {
-                                                JsonObject(obj + ("Value" to JsonPrimitive(1)))
-                                            }
-                                        })
-                                    })
-                                    patch.set("$.skinLock", safeSkinLock)
-
-                                }
-                                hasHeroFilter && skinLockObj != null -> {
-                                    val filteredSkinLock = JsonObject(skinLockObj.mapValues { (heroKey, arrEl) ->
-                                        if (heroKey !in heroFilter) return@mapValues arrEl
-                                        val arr = arrEl as? JsonArray ?: return@mapValues arrEl
-                                        JsonArray(arr.map { entryEl ->
-                                            val obj = entryEl as? JsonObject ?: return@map entryEl
-                                            if ("Value" in obj) JsonObject(obj + ("Value" to JsonPrimitive(1))) else obj
-                                        })
-                                    })
-                                    patch.set("$.skinLock", filteredSkinLock)
-
-                                }
-                                else -> {
-                                    patch.setPairs("$.skinLock", JsonPrimitive(1))
-
-                                }
+                                })
+                                patch.set("$.skinLock", patchedSkinLock)
+                            } else if (!plan.gemSkinsOnly && !plan.skipRestrictedSkins && !plan.skipProtectedOwnershipItems && !hasHeroFilter) {
+                                patch.setPairs("$.skinLock", JsonPrimitive(1))
                             }
                         }
                         if (plan.unlockSkills) {
@@ -698,7 +711,15 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                             }
                         }
                         if (plan.unlockPets) {
-                            patch.setAll("$.petUnlock", JsonPrimitive(true))
+                            val petObj = parsedGame.get("petUnlock") as? JsonObject
+                            if (plan.skipProtectedOwnershipItems && petObj != null) {
+                                val safePets = JsonObject(petObj.mapValues { (petKey, existingVal) ->
+                                    if (SoulKnightOwnershipProtection.isProtectedPet(petKey)) existingVal else JsonPrimitive(true)
+                                })
+                                patch.set("$.petUnlock", safePets)
+                            } else {
+                                patch.setAll("$.petUnlock", JsonPrimitive(true))
+                            }
 
                         }
                         if (plan.enableRebornCard) {
@@ -837,9 +858,13 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                         val raw = batch.read(wePath)
                         val source = rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
                         val patch = ShardPatch(source)
-                        val wePreset = presets["weapon_evolutions_all"]
+                        val wePreset = presets["weapon_evolutions_all"] as? JsonObject
                         wePreset?.let { p ->
-                            patch.merge("$.weapons", p, overwriteExisting = true)
+                            val filtered = SoulKnightOwnershipProtection.filterWeaponEvolutions(
+                                preset = p,
+                                skipProtected = plan.skipProtectedOwnershipItems
+                            )
+                            patch.merge("$.weapons", filtered, overwriteExisting = true)
                         }
                         val minified = validateAndMinifyJson(patch.result().toString(), fileName)
                         val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
@@ -1111,9 +1136,13 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                             rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)
                         }
                         val patch = ShardPatch(source)
-                        val kePreset = presets["kill_effects_all"]
+                        val kePreset = presets["kill_effects_all"] as? JsonArray
                         kePreset?.let { p ->
-                            patch.merge("$.unlockedKillEffectIds", p, overwriteExisting = false)
+                            val filtered = SoulKnightOwnershipProtection.filterKillEffects(
+                                preset = p,
+                                skipProtected = plan.skipProtectedOwnershipItems
+                            )
+                            patch.merge("$.unlockedKillEffectIds", filtered, overwriteExisting = false)
                         }
                         val minified = validateAndMinifyJson(patch.result().toString(), fileName)
                         val encoded = encryptAndVerifyRoundTrip(profile, codec, minified, raw, fileName)
@@ -1240,9 +1269,12 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             soulKnight = sk, forceStop = forceStop, retain = retain)
     }
 
-    suspend fun restoreFiles(profile: GameProfile, target: QuickModScanResult, files: Map<String, ByteArray>): Int =
+    suspend fun previewRestore(profile: GameProfile, target: QuickModScanResult, files: Map<String, ByteArray>): RestorePreview =
         withContext(Dispatchers.IO) {
+            target.installedGameVersion.requireWritable()
             val sk = profile.id == "chillyroom.soul_knight"
+            check(sk)
+            coordinator.validateRestorePaths(target, files.keys)
             val draft = coordinator.draft(target)
             val uid = target.selectedUid
             for ((path, bytes) in files) {
@@ -1255,8 +1287,14 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                 } else draft.put(path, bytes)
             }
             if (sk) syncStagedGame(draft, profile)
-            coordinator.commit(draft, bi("Khôi phục .skdb", "Restore .skdb"), soulKnight = sk)
-            draft.files.size
+            RestorePreview(draft, files.keys)
+        }
+
+    suspend fun applyRestore(preview: RestorePreview): Int = withContext(Dispatchers.IO) {
+            val env = session.environment(refresh = true)
+            check(env.pkg == preview.packageName && env.pkg in env.installed) { accountChanged() }
+            coordinator.commit(preview.draft, bi("Khôi phục .skdb", "Restore .skdb"))
+            preview.draft.files.size
         }
 
     suspend fun undoManual(profile: GameProfile, pkg: String, id: String) = withContext(Dispatchers.IO) {
@@ -1349,6 +1387,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
         val uidTag = scan.selectedUid.ifBlank { "guest" }
         val dir = storagePaths.getBackupsDir()
         val file = File(dir, "auto_UID_${uidTag}_${ts}_${id.takeLast(12)}${RustCoreEngine.SKDB_EXTENSION}")
+        dir.requireBackupSpace(originals.values.sumOf { File(it.snapshotPath).length() }, originals.size)
         val pending = File(dir, "$id.pending")
         try {
             rustCore.createBackupFromStaging(
@@ -1398,7 +1437,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             null
         }
         val liveKeys = (parsed?.get("heroUnlock") as? JsonObject)?.keys?.toList().orEmpty()
-        val livePetsCount = (parsed?.get("petUnlock") as? JsonObject)?.size?.takeIf { it > 0 } ?: 58
+        val livePetsCount = (parsed?.get("petUnlock") as? JsonObject)?.size?.takeIf { it > 0 } ?: 59
         val keys = liveKeys.ifEmpty {
             catalog?.items?.filterValues { it.category == "hero" }?.keys?.toList().orEmpty()
         }
@@ -1424,13 +1463,13 @@ class SoulKnightQuickPatchEngine @Inject constructor(
         fun objSize(key: String, fallback: Int): Int = (presets[key] as? JsonObject)?.size ?: fallback
         fun arrSize(key: String, fallback: Int): Int = (presets[key] as? JsonArray)?.size ?: fallback
         return PresetCounts(
-            materials = (presets["materials_all"] as? JsonObject)?.keys?.count(::isBulkMaterial) ?: 145,
+            materials = (presets["materials_all"] as? JsonObject)?.keys?.count(::isBulkMaterial) ?: 149,
             seeds = objSize("seeds_all", 47),
-            blueprints = objSize("blueprints_modern", 291),
+            blueprints = objSize("blueprints_modern", 294),
             tickets = objSize("token_tickets_all", 229),
             mythicWeapons = arrSize("mythic_weapons_all", 28),
             jewelry = objSize("jewelry_modern", 15),
-            weaponEvolutions = objSize("weapon_evolutions_all", 182),
+            weaponEvolutions = objSize("weapon_evolutions_all", 190),
             forgeWeapons = objSize("forge_weapons_all", 1083),
             seasonChips = arrSize("season_chips_modern", 20),
             monsters = objSize("monsrise_monsters_all", 25),
@@ -1448,13 +1487,18 @@ class SoulKnightQuickPatchEngine @Inject constructor(
     }
 
     companion object {
-        const val SOUL_KNIGHT_PRESET_PATH = "presets/full_resources_80810.json"
+        const val SOUL_KNIGHT_PRESET_PATH = "presets/full_resources_80900.json"
         const val MAX_GEMS = 2_000_000_000L
         const val MAX_FISH_CHIPS = 999_999L
         const val MAX_SEASON_COINS = 99_999_999L
         const val MAX_ESCAPE_MONEY = 99_999_999L
         const val DEFAULT_ESCAPE_DEATHBOX_JSON =
             """{"hasDeathBox":false,"sceneName":"","x":0.0,"y":0.0,"z":0.0,"items":{"slotCount":0,"slots":[]}}"""
+
+        private val pidUidShardFileRegex = Regex(
+            "^([a-z0-9_]+)_(pid_[a-z0-9]+_[0-9]+)_(\\.data(?:\\.(?:new|rij))?)$",
+            RegexOption.IGNORE_CASE
+        )
 
         private val uidShardFileRegex = Regex(
             "^([a-z0-9_]+)_([0-9]+|[0-9a-z][0-9a-z-]{5,63})_(\\.data(?:\\.(?:new|rij))?)$",
@@ -1467,8 +1511,10 @@ class SoulKnightQuickPatchEngine @Inject constructor(
             val chosenUid: String
         )
 
-        internal fun matchUidShardFile(name: String): Triple<String, String, String>? {
-            val m = uidShardFileRegex.matchEntire(name) ?: return null
+        fun matchUidShardFile(name: String): Triple<String, String, String>? {
+            val m = pidUidShardFileRegex.matchEntire(name)
+                ?: uidShardFileRegex.matchEntire(name)
+                ?: return null
             val base = m.groupValues[1]
             val uid = m.groupValues[2]
             val ext = m.groupValues[3]
@@ -1584,7 +1630,7 @@ class SoulKnightQuickPatchEngine @Inject constructor(
 
     private fun validateAndMinifyJson(doc: String, label: String): String {
         val valRes = rustCore.validateContent(doc, com.dmedit.core.model.DataFormat.JSON)
-        check(valRes.isValid) { "Kiểm tra cấu trúc JSON thất bại cho $label: ${valRes.errorMessage}" }
+        check(valRes.isValid) { bi("Kiểm tra cấu trúc JSON thất bại cho $label: ${valRes.errorMessage}", "JSON validation failed for $label: ${valRes.errorMessage}") }
         return rustCore.minifyJson(doc).getOrThrow()
     }
 
@@ -1599,7 +1645,10 @@ class SoulKnightQuickPatchEngine @Inject constructor(
         val encoded = rustCore.encryptBytes(profile, codec, plainBytes, originalRaw)
         val decodedCheck = rustCore.decryptBytes(profile, codec, encoded)
         check(decodedCheck.contentEquals(plainBytes)) {
-            "Kiểm chứng mã hóa ngược thất bại cho $label ($codec) — đã hủy ghi để bảo vệ save!"
+            bi(
+                "Kiểm chứng mã hóa ngược thất bại cho $label ($codec) — đã hủy ghi để bảo vệ save!",
+                "Round-trip encryption verification failed for $label ($codec) — write aborted to protect your save!"
+            )
         }
         return encoded
     }

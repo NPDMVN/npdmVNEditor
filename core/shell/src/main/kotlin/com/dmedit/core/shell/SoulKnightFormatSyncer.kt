@@ -88,9 +88,9 @@ class SoulKnightFormatSyncer @Inject constructor(
     private val storagePaths: AppStoragePaths
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    // Captures exact raw prefix including trailing '_' if present (e.g. "", "77614388_", "LOCAL_", "LOCAL", "a1b2..._")
-    private val roleKeyRegex = Regex("^((?:[A-Za-z0-9-]+_|LOCAL)?)c(\\d+)_unlock$")
-    private val skinKeyRegex = Regex("^((?:[A-Za-z0-9-]+_|LOCAL)?)c(\\d+)_skin(\\d+)$")
+    // Captures exact raw prefix including trailing '_' if present (e.g. "", "77614388_", "pid_main_284477231_", "LOCAL_", "LOCAL")
+    private val roleKeyRegex = Regex("^((?:pid_[A-Za-z0-9]+_[0-9]+_|[A-Za-z0-9-]+_|LOCAL)?)c(\\d+)_unlock$", RegexOption.IGNORE_CASE)
+    private val skinKeyRegex = Regex("^((?:pid_[A-Za-z0-9]+_[0-9]+_|[A-Za-z0-9-]+_|LOCAL)?)c(\\d+)_skin(\\d+)$", RegexOption.IGNORE_CASE)
 
     suspend fun inspectNewFormatConflict(
         profile: GameProfile,
@@ -182,13 +182,13 @@ class SoulKnightFormatSyncer @Inject constructor(
         runCatching {
             val resolvedPkg = extractPackageFromPath(currentFilePath) ?: packageName
             val rootInfo = rootProber.probe()
-            check(rootInfo.hasRoot) { "Cần quyền Root để đồng bộ playerprefs.xml" }
+            check(rootInfo.hasRoot) { bi("Cần quyền Root để đồng bộ playerprefs.xml", "Root access is required to sync playerprefs.xml") }
 
             val prefsPath = resolveActualPrefsPath(rootInfo.activeUserId, resolvedPkg, profile)
-                ?: error("Không tìm thấy tệp playerprefs.xml trong shared_prefs của '$resolvedPkg'")
+                ?: error(bi("Không tìm thấy tệp playerprefs.xml trong shared_prefs của '$resolvedPkg'", "playerprefs.xml not found in shared_prefs for '$resolvedPkg'"))
 
             val gameRoot = json.parseToJsonElement(gameJsonText) as? JsonObject
-                ?: error("Nội dung game.data không phải JSON object")
+                ?: error(bi("Nội dung game.data không phải JSON object", "game.data content is not a JSON object"))
 
             val origPrefsBytes = readPrefs?.invoke(prefsPath) ?: rootBackend.readBytes(prefsPath).getOrThrow()
             val origXmlText = origPrefsBytes.toString(Charsets.UTF_8)
@@ -246,7 +246,7 @@ class SoulKnightFormatSyncer @Inject constructor(
         runCatching {
             val resolvedPkg = extractPackageFromPath(currentFilePath) ?: packageName
             val rootInfo = rootProber.probe()
-            check(rootInfo.hasRoot) { "Cần quyền Root để đồng bộ định dạng Classic Save" }
+            check(rootInfo.hasRoot) { bi("Cần quyền Root để đồng bộ định dạng Classic Save", "Root access is required to switch to Classic Save format") }
 
             val uid = draft.scan.selectedUid
             check(resolvedPkg == draft.scan.packageName) { staleSaveMessage() }
@@ -322,16 +322,16 @@ class SoulKnightFormatSyncer @Inject constructor(
         runCatching {
             val resolvedPkg = extractPackageFromPath(currentFilePath) ?: packageName
             val rootInfo = rootProber.probe()
-            check(rootInfo.hasRoot) { "Cần quyền Root để khôi phục tệp .data.new" }
+            check(rootInfo.hasRoot) { bi("Cần quyền Root để khôi phục tệp .data.new", "Root access is required to restore .data.new files") }
 
             val uid = draft.scan.selectedUid
             check(resolvedPkg == draft.scan.packageName) { staleSaveMessage() }
             val backupDir = findLatestMovedBackupDir(resolvedPkg, uid)
-                ?: error("Không tìm thấy thư mục sao lưu rij_moved_* nào để khôi phục")
+                ?: error(bi("Không tìm thấy thư mục sao lưu rij_moved_* nào để khôi phục", "No rij_moved_* backup folder found to restore"))
             val backupFiles = backupDir.listFiles { f ->
                 f.isFile && belongsToUid(f.name, uid) && (f.name.endsWith(".data.new", ignoreCase = true) || f.name.endsWith(".data.rij", ignoreCase = true))
             }?.sortedBy { it.name }.orEmpty()
-            check(backupFiles.isNotEmpty()) { "Thư mục sao lưu '${backupDir.name}' không có tệp .data.new nào" }
+            check(backupFiles.isNotEmpty()) { bi("Thư mục sao lưu '${backupDir.name}' không có tệp .data.new nào", "Backup folder '${backupDir.name}' contains no .data.new files") }
 
 
             val filesDir = if (!currentFilePath.isNullOrBlank() && currentFilePath.contains("/files/")) {
@@ -396,9 +396,9 @@ class SoulKnightFormatSyncer @Inject constructor(
     ): Result<PlayerPrefsSyncResult> = withContext(Dispatchers.IO) {
         runCatching {
             val rootInfo = rootProber.probe()
-            check(rootInfo.hasRoot) { "Cần quyền Root để cập nhật playerprefs.xml" }
+            check(rootInfo.hasRoot) { bi("Cần quyền Root để cập nhật playerprefs.xml", "Root access is required to update playerprefs.xml") }
             val prefsPath = resolveActualPrefsPath(rootInfo.activeUserId, packageName, profile)
-                ?: error("Không tìm thấy tệp playerprefs.xml")
+                ?: error(bi("Không tìm thấy tệp playerprefs.xml", "playerprefs.xml not found"))
             val origBytes = readPrefs?.invoke(prefsPath) ?: rootBackend.readBytes(prefsPath).getOrThrow()
             val origXml = origBytes.toString(Charsets.UTF_8)
             val nodes = parsePrefsNodes(origBytes)
@@ -457,12 +457,12 @@ class SoulKnightFormatSyncer @Inject constructor(
         writePrefs: (suspend (String, ByteArray) -> Unit)? = null
     ): Result<PlayerPrefsSyncResult> = withContext(Dispatchers.IO) {
         runCatching {
-            require(targetUid.isNotBlank()) { "Target UID không được để trống" }
+            require(targetUid.isNotBlank()) { bi("Target UID không được để trống", "Target UID cannot be blank") }
             val rootInfo = rootProber.probe()
-            check(rootInfo.hasRoot) { "Cần quyền Root để chuyển UID trong playerprefs.xml" }
+            check(rootInfo.hasRoot) { bi("Cần quyền Root để chuyển UID trong playerprefs.xml", "Root access is required to clone UID in playerprefs.xml") }
 
             val prefsPath = resolveActualPrefsPath(rootInfo.activeUserId, packageName, profile)
-                ?: error("Không tìm thấy tệp playerprefs.xml trong shared_prefs")
+                ?: error(bi("Không tìm thấy tệp playerprefs.xml trong shared_prefs", "playerprefs.xml not found in shared_prefs"))
 
             val liveBytes = readPrefs?.invoke(prefsPath) ?: rootBackend.readBytes(prefsPath).getOrThrow()
             val liveXml = liveBytes.toString(Charsets.UTF_8)
@@ -946,10 +946,16 @@ class SoulKnightFormatSyncer @Inject constructor(
             RegexOption.IGNORE_CASE
         )
         private val uidPrefixedKeyRegex = Regex(
-            "^([A-Za-z0-9-]+)_(?:c\\d+_(?:unlock|level|skin\\d+)|gems|last_gems|cloudSaveId|last_play_time|last_play_version|first_active)$"
+            "^(pid_[A-Za-z0-9]+_[0-9]+|[A-Za-z0-9-]+)_(?:c\\d+_(?:unlock|level|skin\\d+)|gems|last_gems|cloudSaveId|last_play_time|last_play_version|first_active|has_item_data)$",
+            RegexOption.IGNORE_CASE
         )
         private val uidFlagSuffixRegex = Regex(
-            "^(?:OpenRijTest|OpenNewtonJsonTest|HasMovedData)_([A-Za-z0-9-]+)$"
+            "^(?:OpenRijTest|OpenNewtonJsonTest|HasMovedData)_(pid_[A-Za-z0-9]+_[0-9]+|[A-Za-z0-9-]+)$",
+            RegexOption.IGNORE_CASE
+        )
+        private val pidCloudSaveIdKeyRegex = Regex(
+            "^(pid_[A-Za-z0-9]+_[0-9]+)_cloudSaveId$",
+            RegexOption.IGNORE_CASE
         )
 
         internal fun normalizeUidValue(raw: String?): String? {
@@ -984,6 +990,51 @@ class SoulKnightFormatSyncer @Inject constructor(
             }
         }
 
+        private fun extractPlayerIdFromSdkJson(rawValue: String): String? {
+            val decoded = safeUrlDecode(rawValue.trim())
+            if (!decoded.startsWith("{")) return null
+            val obj = runCatching { companionJson.parseToJsonElement(decoded) as? JsonObject }.getOrNull() ?: return null
+            val direct = listOf("PlayerId", "playerId", "Pid", "pid")
+                .firstNotNullOfOrNull { k -> (obj[k] as? JsonPrimitive)?.content?.let { normalizeUidValue(it) } }
+            if (direct != null) return direct
+            val userObj = (obj["User"] as? JsonObject) ?: (obj["user"] as? JsonObject)
+            return userObj?.let { u ->
+                listOf("PlayerId", "playerId", "Pid", "pid")
+                    .firstNotNullOfOrNull { k -> (u[k] as? JsonPrimitive)?.content?.let { normalizeUidValue(it) } }
+            }
+        }
+
+        /**
+         * Soul Knight 8.9.0 Global (`AndroidLocalSaveMigration`) migrates live local saves and
+         * `playerprefs.xml` prefixes from `<Id>` to `pid_<scope>_<PlayerId>` (e.g. `pid_main_284477231`),
+         * while `last_account_id`, `cloudSaveId` and `SdkUserCacheV2.Id` still carry the legacy numeric UID.
+         * Only resolves to the migrated PID account when matching `pid_*` keys actually exist in `playerprefs.xml`,
+         * preserving unmigrated accounts (e.g. CH Play VN) on their numeric UID.
+         */
+        private fun resolveMigratedPidAccount(
+            nodes: Map<String, Element>,
+            legacyUid: String?,
+            playerId: String?
+        ): String? {
+            if (!playerId.isNullOrBlank()) {
+                val pidPrefixRegex = Regex("^(pid_[A-Za-z0-9]+_${Regex.escape(playerId)})_", RegexOption.IGNORE_CASE)
+                val matched = nodes.keys.firstNotNullOfOrNull { key ->
+                    pidPrefixRegex.find(key)?.groupValues?.getOrNull(1)
+                }
+                if (matched != null) return matched
+            }
+            if (!legacyUid.isNullOrBlank()) {
+                for ((key, el) in nodes) {
+                    val pidAccount = pidCloudSaveIdKeyRegex.matchEntire(key)?.groupValues?.getOrNull(1) ?: continue
+                    val cloudUid = normalizeUidValue(safeUrlDecode(nodeValue(el)))
+                    if (cloudUid != null && cloudUid.equals(legacyUid, ignoreCase = true)) {
+                        return pidAccount
+                    }
+                }
+            }
+            return null
+        }
+
         private fun hasClearedSdkSession(nodes: Map<String, Element>): Boolean {
             val sessionEntries = nodes.entries.filter { it.key.contains("SdkSessionCache", ignoreCase = true) }
             if (sessionEntries.isEmpty()) return false
@@ -1008,13 +1059,21 @@ class SoulKnightFormatSyncer @Inject constructor(
             nodes: Map<String, Element>,
             thinkingDataLoginId: String? = null
         ): String? {
+            fun preferMigratedPid(legacyUid: String?, playerId: String? = null): String? {
+                resolveMigratedPidAccount(nodes, legacyUid, playerId)?.let { return it }
+                return legacyUid
+            }
+
             // 1. Live ChillyRoom SDK user/state caches (V2 prioritized over legacy V1; iterate ALL entries)
             if (!hasClearedSdkSession(nodes)) {
                 val sdkV2Entries = nodes.entries
                     .filter { it.key.contains("SdkUserCacheV2", ignoreCase = true) }
                     .sortedByDescending { it.key }
                 for ((_, el) in sdkV2Entries) {
-                    extractUidFromSdkJson(nodeValue(el))?.let { return it }
+                    val raw = nodeValue(el)
+                    val uid = extractUidFromSdkJson(raw)
+                    val pid = extractPlayerIdFromSdkJson(raw)
+                    preferMigratedPid(uid, pid)?.let { return it }
                 }
 
                 val sdkV1Entries = nodes.entries
@@ -1024,33 +1083,39 @@ class SoulKnightFormatSyncer @Inject constructor(
                     }
                     .sortedByDescending { it.key }
                 for ((_, el) in sdkV1Entries) {
-                    extractUidFromSdkJson(nodeValue(el))?.let { return it }
+                    val raw = nodeValue(el)
+                    val uid = extractUidFromSdkJson(raw)
+                    val pid = extractPlayerIdFromSdkJson(raw)
+                    preferMigratedPid(uid, pid)?.let { return it }
                 }
 
                 val stateEntries = nodes.entries
                     .filter { it.key.contains("SdkStateCache", ignoreCase = true) }
                     .sortedByDescending { it.key }
                 for ((_, el) in stateEntries) {
-                    extractUidFromSdkJson(nodeValue(el))?.let { return it }
+                    val raw = nodeValue(el)
+                    val uid = extractUidFromSdkJson(raw)
+                    val pid = extractPlayerIdFromSdkJson(raw)
+                    preferMigratedPid(uid, pid)?.let { return it }
                 }
             }
 
             // 2. Active cloudSaveId (e.g. GPV2_237148110, GP_a269e9edd6f057cd, TapTap_..., raw UID)
             nodes["cloudSaveId"]?.let { el ->
-                normalizeUidValue(safeUrlDecode(nodeValue(el)))?.let { return it }
+                preferMigratedPid(normalizeUidValue(safeUrlDecode(nodeValue(el))))?.let { return it }
             }
 
             // 3. last_account_id (normalized to strip any provider prefix)
             nodes["last_account_id"]?.let { el ->
-                normalizeUidValue(safeUrlDecode(nodeValue(el)))?.let { return it }
+                preferMigratedPid(normalizeUidValue(safeUrlDecode(nodeValue(el))))?.let { return it }
             }
 
             // 4. ThinkingData live loginID (updated on account sign-in)
-            normalizeUidValue(thinkingDataLoginId)?.let { return it }
+            preferMigratedPid(normalizeUidValue(thinkingDataLoginId))?.let { return it }
 
             // 5. last_chilly_uid (fallback for ChillyRoom accounts)
             nodes["last_chilly_uid"]?.let { el ->
-                normalizeUidValue(safeUrlDecode(nodeValue(el)))?.let { return it }
+                preferMigratedPid(normalizeUidValue(safeUrlDecode(nodeValue(el))))?.let { return it }
             }
 
             // 6. UsedAccountsHistory (last entry in `_list`)
@@ -1060,7 +1125,7 @@ class SoulKnightFormatSyncer @Inject constructor(
                     val obj = companionJson.parseToJsonElement(raw) as? JsonObject
                     val arr = obj?.get("_list") as? JsonArray
                     arr?.asReversed()?.firstNotNullOfOrNull { item ->
-                        (item as? JsonPrimitive)?.content?.let { normalizeUidValue(it) }
+                        (item as? JsonPrimitive)?.content?.let { preferMigratedPid(normalizeUidValue(it)) }
                     }
                 }.getOrNull()?.let { return it }
             }

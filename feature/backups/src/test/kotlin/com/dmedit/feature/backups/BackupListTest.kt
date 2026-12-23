@@ -16,4 +16,16 @@ class BackupListTest {
         assertNotEquals(restoreMessage(2, true), restoreMessage(2, false))
         assertTrue(restoreMessage(2, false).contains("Legacy", true))
     }
+    @Test fun anonymizeSharedShardNameAndSettingStripRemoveUid() {
+        assertEquals("item_data_SHARED_.data.new", anonymizeSharedShardName("item_data_234612704_.data.new"))
+        assertEquals("setting_SHARED_.data", anonymizeSharedShardName("setting_77614388_.data"))
+        assertEquals("game.data", anonymizeSharedShardName("game.data"))
+
+        val cleaned = filteredJson("""{"ChillyUid":"234612704","LocalSaveMigratedPid":"pid1","LocalSaveMigrationTransactionId":"tx1","UseRijData":true,"bgmName":"bgm_hall"}""", emptyList(), listOf("234612704"))
+        assertFalse(cleaned.contains("234612704"))
+        assertFalse(cleaned.contains("LocalSaveMigratedPid"))
+        assertFalse(cleaned.contains("LocalSaveMigrationTransactionId"))
+        assertTrue(cleaned.contains("UseRijData"))
+        assertTrue(cleaned.contains("bgm_hall"))
+    }
 }

@@ -223,7 +223,7 @@ class ExplorerViewModel @Inject constructor(
                     it.copy(
                         isLoading = false,
                         entries = emptyList(),
-                        errorMessage = e.message ?: "Không đọc được thư mục"
+                        errorMessage = e.message ?: bi("Không đọc được thư mục", "Unable to read directory")
                     )
                 }
             }

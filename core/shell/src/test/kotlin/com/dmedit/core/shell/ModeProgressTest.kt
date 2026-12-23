@@ -6,7 +6,7 @@ import org.junit.Test
 
 class ModeProgressTest {
     private fun obj(text: String) = Json.parseToJsonElement(text).jsonObject
-    private val presets = obj(requireNotNull(javaClass.getResource("/full_resources_80810.json")).readText())
+    private val presets = obj(requireNotNull(javaClass.getResource("/full_resources_80900.json")).readText())
     private fun patch(text: String) = ShardPatch(text).apply { applyModeProgress(presets) }.result()
 
     @Test fun freshLobbyHasIndependentMilestonesAndAllDifficulties() {

@@ -30,11 +30,12 @@ internal data class HeroesAndRoomOptions(
     val unlockSkills: Boolean,
     val unlockPets: Boolean,
     val enableRebornCard: Boolean,
-    val maxRoomObjects: Boolean
+    val maxRoomObjects: Boolean,
+    val skipProtectedOwnershipItems: Boolean
 )
 
 internal fun QuickModPlan.heroesAndRoomOptions() = HeroesAndRoomOptions(
-    unlockHeroes, maxHeroLevels, heroLevelTarget, unlockSkins, skipRestrictedSkins, gemSkinsOnly, selectedHeroes, unlockSkills, unlockPets, enableRebornCard, maxRoomObjects
+    unlockHeroes, maxHeroLevels, heroLevelTarget, unlockSkins, skipRestrictedSkins, gemSkinsOnly, selectedHeroes, unlockSkills, unlockPets, enableRebornCard, maxRoomObjects, skipProtectedOwnershipItems
 )
 
 @Immutable
@@ -82,9 +83,10 @@ internal data class WeaponsAndModesOptions(
     val unlockAllGameModes: Boolean,
     val unlockEscapeMapsAndBase: Boolean,
     val unlockEscapeCraftBlueprints: Boolean,
-    val autoCreateMissingModeFiles: Boolean
+    val autoCreateMissingModeFiles: Boolean,
+    val skipProtectedOwnershipItems: Boolean
 )
 
 internal fun QuickModPlan.weaponsAndModesOptions() = WeaponsAndModesOptions(
-    fullWeaponEvolutions, unlockAllForgeWeapons, fullSeasonChipsAndSkills, expandEscapeStorage, fullMonsterRise, fullKillEffects, unlockAllGameModes, unlockEscapeMapsAndBase, unlockEscapeCraftBlueprints, autoCreateMissingModeFiles
+    fullWeaponEvolutions, unlockAllForgeWeapons, fullSeasonChipsAndSkills, expandEscapeStorage, fullMonsterRise, fullKillEffects, unlockAllGameModes, unlockEscapeMapsAndBase, unlockEscapeCraftBlueprints, autoCreateMissingModeFiles, skipProtectedOwnershipItems
 )

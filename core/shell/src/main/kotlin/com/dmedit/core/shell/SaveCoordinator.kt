@@ -57,6 +57,9 @@ internal class SaveCoordinator(
         }
     }
 
+    fun validateRestorePaths(target: QuickModScanResult, paths: Set<String>) =
+        checkDestinations(target, paths.toList(), true)
+
     private fun checkDestinations(live: QuickModScanResult, paths: List<String>, sk: Boolean) {
         val uid = live.selectedUid
         check(live.hasRoot && (live.detectedActiveUid.isBlank() || uid.equals(live.detectedActiveUid, true))) {
@@ -127,9 +130,12 @@ internal class SaveCoordinator(
         try {
             return journal.commit(draft, summary, soulKnight, retain, undo, backup) {
                 requireRoot(pkg, target.filesDir)
+                if (soulKnight) target.installedGameVersion.requireWritable()
                 if (first && forceStop) backend.forceStopPackage(pkg).getOrThrow()
                 first = false
+                // Re-read the package version in both journal checks; recovery stays independent.
                 val live = if (soulKnight) scan(target.selectedUid, pkg) else target
+                if (soulKnight) live.installedGameVersion.requireWritable()
                 check(live.packageName == pkg && live.filesDir == target.filesDir &&
                     live.selectedUid == target.selectedUid && live.detectedActiveUid == target.detectedActiveUid &&
                     live.targets == target.targets && live.preferModernFormat == target.preferModernFormat) {

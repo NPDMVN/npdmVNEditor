@@ -10,12 +10,16 @@ import com.dmedit.core.nativebridge.RustCoreEngine
 import com.dmedit.core.shell.SoulKnightSessionStore
 import com.dmedit.core.shell.bi
 import com.dmedit.core.shell.AppLanguage
+import com.dmedit.core.shell.AppLocaleHolder
 import com.dmedit.core.shell.AppStoragePaths
+import com.dmedit.core.shell.InstalledGameVersion
+import com.dmedit.core.shell.PresetImportPreview
 import com.dmedit.core.shell.PresetOverrideInfo
 import com.dmedit.core.shell.ProfileRepository
 import com.dmedit.core.shell.SettingsRepository
 import com.dmedit.core.shell.SoulKnightAdvancedTools
 import com.dmedit.core.shell.SoulKnightQuickPatchEngine
+import com.dmedit.core.shell.installedGameVersion
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -29,21 +33,34 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
-internal fun presetSummary(info: PresetOverrideInfo, lang: AppLanguage): String {
-    if (!info.hasOverride) return bi("Bộ tích hợp 8.8.1 gồm 33 nhóm tài nguyên và màn chơi.",
-        "The built-in 8.8.1 pack includes 33 resource and mode groups.", lang)
+internal fun presetSummary(
+    info: PresetOverrideInfo,
+    lang: AppLanguage,
+    supportedVersion: String = "8.9.0"
+): String {
+    if (!info.hasOverride) return bi(
+        "Bộ tích hợp $supportedVersion gồm 33 nhóm tài nguyên và màn chơi.",
+        "The built-in $supportedVersion pack includes 33 resource and mode groups.",
+        lang
+    )
     val groups = info.presetGroupsCount
     val entries = info.totalEntriesCount
-    return bi("Bộ mở rộng có $groups nhóm và $entries mục, gộp vào bộ 8.8.1.",
-        "The extension adds $groups groups and $entries entries to the 8.8.1 pack.", lang)
+    return bi(
+        "Bộ mở rộng có $groups nhóm và $entries mục, gộp vào bộ $supportedVersion.",
+        "The extension adds $groups groups and $entries entries to the $supportedVersion pack.",
+        lang
+    )
 }
 
 data class SettingsUiState(
     val settings: AppSettings = AppSettings(),
     val rootInfo: RootEnvironmentInfo = RootEnvironmentInfo(),
     val activePackage: String? = null,
+    val supportedGameVersion: String = "8.9.0",
+    val installedGameVersion: InstalledGameVersion? = null,
     val rustCoreBanner: String = "",
     val presetOverrideInfo: PresetOverrideInfo = PresetOverrideInfo(),
+    val pendingPresetImport: PresetImportPreview? = null,
     val isBusyPreset: Boolean = false,
     val latestCrashLog: String? = null,
     val statusMessage: String? = null,
@@ -73,7 +90,19 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             session.environment.collect { env ->
-                if (env != null) _uiState.update { it.copy(rootInfo = env.root, activePackage = env.pkg.takeIf { it in env.installed }) }
+                if (env != null) {
+                    val activePkg = env.pkg.takeIf { it in env.installed }
+                    val supported = env.bundle.profile.supportedGameVersion.ifBlank { "8.9.0" }
+                    val installedVer = activePkg?.let { context.installedGameVersion(it, env.bundle.profile) }
+                    _uiState.update {
+                        it.copy(
+                            rootInfo = env.root,
+                            activePackage = activePkg,
+                            supportedGameVersion = supported,
+                            installedGameVersion = installedVer
+                        )
+                    }
+                }
             }
         }
         refreshDiagnostics(forceReprobe = false)
@@ -81,7 +110,11 @@ class SettingsViewModel @Inject constructor(
 
     fun refreshDiagnostics(forceReprobe: Boolean = true) {
         viewModelScope.launch(Dispatchers.IO) {
-            val info = session.environment(forceReprobe = forceReprobe).root
+            val env = session.environment(forceReprobe = forceReprobe)
+            val info = env.root
+            val activePkg = env.pkg.takeIf { it in env.installed }
+            val supported = env.bundle.profile.supportedGameVersion.ifBlank { "8.9.0" }
+            val installedVer = activePkg?.let { context.installedGameVersion(it, env.bundle.profile) }
             val logFile = storagePaths.getLatestLogFile()
             val logText = withContext(Dispatchers.IO) {
                 if (logFile.exists()) logFile.readText(Charsets.UTF_8).takeLast(8_000) else null
@@ -90,6 +123,9 @@ class SettingsViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     rootInfo = info,
+                    activePackage = activePkg,
+                    supportedGameVersion = supported,
+                    installedGameVersion = installedVer,
                     rustCoreBanner = rustCore.coreBanner(),
                     presetOverrideInfo = presetInfo,
                     latestCrashLog = logText
@@ -114,29 +150,81 @@ class SettingsViewModel @Inject constructor(
 
     fun importSoulKnightPresetJson(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update { it.copy(isBusyPreset = true, errorMessage = null, statusMessage = null) }
+            _uiState.update { it.copy(isBusyPreset = true, errorMessage = null, statusMessage = null, pendingPresetImport = null) }
             runCatching {
                 val raw = context.contentResolver.openInputStream(uri)
                     ?.bufferedReader(Charsets.UTF_8)
                     ?.use { it.readText() }
                     ?: error(bi("Không đọc được tệp Preset JSON", "Unable to read preset JSON"))
-                profileRepository.importPresetOverrideJson("chillyroom.soul_knight", raw).getOrThrow()
-            }.onSuccess { info ->
+                profileRepository.previewPresetOverrideJson("chillyroom.soul_knight", raw, AppLocaleHolder.current).getOrThrow()
+            }.onSuccess { preview ->
                 _uiState.update {
                     it.copy(
                         isBusyPreset = false,
-                        presetOverrideInfo = info,
-                        statusMessage = presetSummary(info, com.dmedit.core.shell.AppLocaleHolder.current)
+                        pendingPresetImport = preview
                     )
                 }
             }.onFailure { e ->
                 _uiState.update {
                     it.copy(
                         isBusyPreset = false,
-                        errorMessage = bi("Nạp preset thất bại. ", "Preset import failed. ") + e.message
+                        errorMessage = bi("Kiểm tra Preset thất bại: ", "Preset validation failed: ") + e.message
                     )
                 }
             }
+        }
+    }
+
+    fun dismissPresetImportPreview() {
+        _uiState.update { it.copy(pendingPresetImport = null) }
+    }
+
+    fun confirmPresetImport() {
+        val preview = _uiState.value.pendingPresetImport ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isBusyPreset = true, pendingPresetImport = null, errorMessage = null, statusMessage = null) }
+            profileRepository.applyPresetImportPreview("chillyroom.soul_knight", preview)
+                .onSuccess { info ->
+                    _uiState.update {
+                        it.copy(
+                            isBusyPreset = false,
+                            presetOverrideInfo = info,
+                            statusMessage = presetSummary(info, AppLocaleHolder.current, it.supportedGameVersion)
+                        )
+                    }
+                }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(
+                            isBusyPreset = false,
+                            errorMessage = bi("Nạp preset thất bại. ", "Preset import failed. ") + e.message
+                        )
+                    }
+                }
+        }
+    }
+
+    fun undoLastPresetOverride() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isBusyPreset = true, errorMessage = null, statusMessage = null) }
+            profileRepository.undoLastPresetOverride("chillyroom.soul_knight")
+                .onSuccess { info ->
+                    _uiState.update {
+                        it.copy(
+                            isBusyPreset = false,
+                            presetOverrideInfo = info,
+                            statusMessage = bi("✓ Đã quay lại bộ Preset gần nhất.", "✓ Restored the previous preset snapshot.")
+                        )
+                    }
+                }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(
+                            isBusyPreset = false,
+                            errorMessage = bi("Không thể quay lại bộ trước: ", "Could not restore previous preset: ") + e.message
+                        )
+                    }
+                }
         }
     }
 
@@ -171,10 +259,11 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             profileRepository.clearPresetOverride("chillyroom.soul_knight")
             val info = profileRepository.getPresetOverrideInfo("chillyroom.soul_knight")
+            val ver = _uiState.value.supportedGameVersion
             _uiState.update {
                 it.copy(
                     presetOverrideInfo = info,
-                    statusMessage = bi("✓ Đã khôi phục gói Preset mặc định tích hợp (8.8.1).", "Restored the built-in 8.8.1 pack.")
+                    statusMessage = bi("✓ Đã khôi phục gói Preset mặc định tích hợp ($ver).", "Restored the built-in $ver pack.")
                 )
             }
         }

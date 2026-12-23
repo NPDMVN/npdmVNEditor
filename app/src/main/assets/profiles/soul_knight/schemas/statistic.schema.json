@@ -4,9 +4,9 @@
   "titleEn": "Soul Knight — Statistics, codex & forge (statistic)",
   "title": "Soul Knight — Thống kê, Sổ tay & Bàn Rèn Vũ khí (statistic)",
   "descriptionEn": "Unlock crafting and codex entries for 1,083 weapons by raising both counters to at least 8.",
-  "description": "Mở khóa chế tạo & sổ tay toàn bộ 1.083 vũ khí chuẩn 8.8.1 tại Bàn Rèn / Hầm (object2ObtainTime + _weaponUsedTimes >= 8).",
+  "description": "Mở khóa chế tạo & sổ tay toàn bộ 1.083 vũ khí chuẩn 8.9.0 tại Bàn Rèn / Hầm (object2ObtainTime + _weaponUsedTimes >= 8).",
   "catalogRef": "catalogs/items_vi_en.json",
-  "presetRef": "presets/full_resources_80810.json",
+  "presetRef": "presets/full_resources_80900.json",
   "sections": [
     {
       "id": "forge_unlock",

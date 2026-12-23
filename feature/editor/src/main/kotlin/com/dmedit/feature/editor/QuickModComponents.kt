@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dmedit.core.shell.*
@@ -75,7 +76,8 @@ internal fun EditorHeader(lang: AppLanguage, dark: Boolean, onLanguage: () -> Un
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GameBanner(scan: QuickModScanResult, lang: AppLanguage, scanning: Boolean, busy: Boolean,
-                        onInfo: () -> Unit, onSelectPackage: (String) -> Unit, onRefresh: () -> Unit) {
+                        onInfo: () -> Unit, onSelectPackage: (String) -> Unit, onRefresh: () -> Unit,
+                        uidListExpanded: Boolean, onToggleUids: () -> Unit) {
     val compact = LocalConfiguration.current.screenHeightDp < 480
     val ready = scan.hasRoot && scan.packageName.isNotEmpty()
     val text = when {
@@ -83,12 +85,17 @@ internal fun GameBanner(scan: QuickModScanResult, lang: AppLanguage, scanning: B
         !scan.hasRoot -> bi("Chưa có Root", "No root access", lang)
         !ready -> bi("Chưa tìm thấy game", "Game unavailable", lang)
         scan.selectedUid.isBlank() -> bi("Khách", "Guest", lang)
+        scan.selectedUid.equals(scan.detectedActiveUid, true) ->
+            "UID ${scan.selectedUid}" + bi(" · Đang dùng", " · Active", lang)
         else -> "UID ${scan.selectedUid}"
     }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))) {
         TwilightBanner(Modifier.matchParentSize())
         Column(Modifier.padding(horizontal = 18.dp, vertical = if (compact) 8.dp else 14.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text("Soul Knight", Modifier.align(Alignment.CenterVertically), color = Color.White,
                     fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
                 if (scan.selectedPackage.isNotBlank()) {
@@ -99,7 +106,7 @@ internal fun GameBanner(scan: QuickModScanResult, lang: AppLanguage, scanning: B
                             .clickable(enabled = canSwitch && !scanning && !busy, role = Role.Button) { expanded = true }
                             .padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(gameEditionLabel(scan.selectedPackage, lang), color = Color.White,
-                                style = MaterialTheme.typography.labelLarge)
+                                style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                             if (canSwitch) Icon(Icons.Rounded.ArrowDropDown, bi("Đổi bản game", "Switch edition", lang),
                                 Modifier.size(20.dp), tint = Color.White)
                         }
@@ -112,27 +119,69 @@ internal fun GameBanner(scan: QuickModScanResult, lang: AppLanguage, scanning: B
                         }
                     }
                 }
+                scan.installedGameVersion?.let { ver ->
+                    val warnBadge = !ver.canWrite
+                    val badgeText = if (warnBadge) "v${ver.versionName}!" else "v${ver.versionName}"
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterVertically)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (warnBadge) Color(0x887A2E00) else Color(0x550F1642))
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            badgeText,
+                            color = if (warnBadge) Color(0xFFFFD180) else Color(0xFFE6E6FF),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
-            Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = !scanning, onClick = onInfo)
-                .heightIn(min = 36.dp).widthIn(max = 232.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable(enabled = !scanning, onClick = onInfo)
+                .heightIn(min = 36.dp).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(if (ready) Color(0xFF5DE0B5) else Color(0xFFFFC968), CircleShape))
                 Spacer(Modifier.width(7.dp))
-                Text(text, Modifier.weight(1f, fill = false), color = Color(0xFFF2F1FF), style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.width(5.dp))
+                Text(
+                    text,
+                    Modifier.weight(1f, fill = false),
+                    color = Color(0xFFF2F1FF),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.width(6.dp))
                 Icon(Icons.Rounded.Info, bi("Chi tiết trạng thái", "Status details", lang),
                     Modifier.size(16.dp), tint = Color(0xFFCECFF7))
             }
             Spacer(Modifier.height(5.dp))
-            Button(onClick = onRefresh, enabled = !scanning && !busy, shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = .16f),
-                    contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = .8f)),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = .25f))) {
-                Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(bi("Quét lại", "Rescan", lang), fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BannerButton(Icons.Rounded.Refresh, bi("Quét lại", "Rescan", lang), !scanning && !busy, onRefresh)
+                if (scan.availableUids.size > 1) {
+                    BannerButton(
+                        if (uidListExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        if (uidListExpanded) bi("Ẩn UID cũ", "Hide old UIDs", lang)
+                        else bi("Hiện UID cũ", "Show old UIDs", lang),
+                        !scanning && !busy, onToggleUids
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun BannerButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Button(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = .16f),
+            contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = .8f)),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = .25f))) {
+        Icon(icon, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -147,7 +196,7 @@ internal fun ToolShortcuts(
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             Shortcut(Icons.Rounded.HealthAndSafety, bi("Kiểm tra", "Check", lang), ready, onHealth)
             Shortcut(Icons.Rounded.SwapHoriz, bi("Chuyển UID", "Transfer", lang),
-                ready && !blocked && scan.selectedUid.isNotBlank(), onUid)
+                ready && !blocked && scan.installedGameVersion?.canWrite == true && scan.selectedUid.isNotBlank(), onUid)
             Shortcut(Icons.Rounded.History, bi("Lịch sử", "History", lang), !busy, onHistory)
             Shortcut(Icons.Rounded.PlayArrow, bi("Mở game", "Launch", lang), ready && !blocked, onLaunch)
         }
@@ -192,12 +241,12 @@ internal fun PresetPicker(lang: AppLanguage, state: QuickModUiState, busy: Boole
                 !busy, viewModel::selectAllMax)
         }
         val description = when (state.preset) {
-            Preset.NO_IAP -> bi("Giữ nguyên vật phẩm trả phí. Chỉ mở trang phục mua bằng đá quý.",
-                "Keeps paid items unchanged. Only unlocks gem skins.", lang)
-            Preset.CLOUD -> bi("Mở trang phục và tài nguyên, giữ nguyên Cá khô.",
-                "Unlocks skins and resources, keeps Fish Chips unchanged.", lang)
-            Preset.OFFLINE -> bi("Mở toàn bộ nhân vật, trang bị và chế độ chơi ngoại tuyến.",
-                "Unlocks heroes, gear and modes for offline play.", lang)
+            Preset.NO_IAP -> bi("Giữ nguyên vật phẩm trả phí và 6 mục kiểm tra quyền sở hữu 8.9.0. Chỉ mở trang phục mua bằng đá quý.",
+                "Keeps paid items and the 6 server-verified 8.9.0 items unchanged. Only unlocks gem skins.", lang)
+            Preset.CLOUD -> bi("Mở nhân vật, trang phục, vũ khí và tài nguyên; giữ nguyên Cá khô và bỏ qua 6 mục Thời Trang Rực Rỡ bị kiểm tra trực tuyến.",
+                "Unlocks heroes, skins, weapons and resources; keeps Fish Chips unchanged and skips the 6 server-verified Shining Wardrobe items.", lang)
+            Preset.OFFLINE -> bi("Mở toàn bộ nhân vật, trang bị, chế độ chơi và cả 6 mục sự kiện 8.9.0 để chơi ngoại tuyến.",
+                "Unlocks all heroes, gear, modes and the 6 8.9.0 event items for offline play.", lang)
             null -> null
         }
         if (description != null) Text(description, color = colors.onSurfaceVariant,

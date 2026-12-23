@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.dmedit.app.ui.theme.DmeditTheme
+import com.dmedit.core.shell.AppLocaleHolder
+import com.dmedit.core.shell.bi
 
 class CrashActivity : ComponentActivity() {
     @OptIn(ExperimentalLayoutApi::class)
@@ -35,6 +37,7 @@ class CrashActivity : ComponentActivity() {
         val logPath = intent.getStringExtra(EXTRA_LOG_PATH).orEmpty()
 
         setContent {
+            val lang = AppLocaleHolder.current
             DmeditTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(
@@ -45,11 +48,14 @@ class CrashActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            "npdmVNEditor gặp sự cố ngoài ý muốn!",
+                            bi("npdmVNEditor gặp sự cố ngoài ý muốn!", "npdmVNEditor encountered an unexpected error!", lang),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.error
                         )
-                        Text("Đường dẫn nhật ký: $logPath", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            bi("Đường dẫn nhật ký: $logPath", "Log file path: $logPath", lang),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -57,13 +63,13 @@ class CrashActivity : ComponentActivity() {
                             Button(onClick = {
                                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("npdmVNEditor_crash_log", logText))
-                            }) { Text("Sao chép Log") }
+                            }) { Text(bi("Sao chép Log", "Copy Log", lang)) }
                             OutlinedButton(onClick = {
                                 startActivity(Intent(this@CrashActivity, MainActivity::class.java).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                                 })
                                 finish()
-                            }) { Text("Khởi động lại") }
+                            }) { Text(bi("Khởi động lại", "Restart App", lang)) }
                         }
                         Surface(
                             tonalElevation = 2.dp,

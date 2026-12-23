@@ -306,6 +306,10 @@ class QuickModViewModel @Inject constructor(
         val state = _uiState.value
         if (state.isApplying || state.isScanning || state.isBusyTool || state.plan.selectedCount == 0 ||
             state.plan.hasMissingCurrency) return
+        if (state.scan.installedGameVersion?.canWrite != true) {
+            _uiState.update { it.copy(errorMessage = com.dmedit.core.shell.readOnlyReason()) }
+            return
+        }
         _uiState.update {
             it.copy(isBusyTool = true, lastApplySucceeded = false, statusMessage = null, errorMessage = null)
         }

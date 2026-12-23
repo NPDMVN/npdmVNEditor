@@ -31,8 +31,8 @@ private fun quickFields(plan: QuickModPlan, before: JsonObject, after: JsonObjec
         val group = after[field] as? JsonObject ?: return
         val selected = plan.selectedHeroes
         val entries = if (selected.isEmpty()) group else JsonObject(group.filterKeys { it in selected })
-        if (field == "skinLock" && (plan.gemSkinsOnly || plan.skipRestrictedSkins)) {
-            // Restricted skins and non-gem skins skipped by the JSON patch must stay untouched in XML.
+        if (field == "skinLock" && (plan.gemSkinsOnly || plan.skipRestrictedSkins || plan.skipProtectedOwnershipItems)) {
+            // Restricted, non-gem, and 8.9.0 ownership-protected skins skipped by JSON patch stay untouched in XML.
             put(field, changedPairs(before[field] as? JsonObject, entries))
         } else put(field, entries)
     }
@@ -40,7 +40,15 @@ private fun quickFields(plan: QuickModPlan, before: JsonObject, after: JsonObjec
     if (plan.maxHeroLevels) heroes("heroLevel")
     if (plan.unlockSkins) heroes("skinLock")
     if (plan.unlockSkills) heroes("heroSkillUnlock")
-    if (plan.unlockPets) include("petUnlock")
+    if (plan.unlockPets) {
+        if (plan.skipProtectedOwnershipItems) {
+            val beforePets = before["petUnlock"] as? JsonObject
+            val afterPets = after["petUnlock"] as? JsonObject
+            if (afterPets != null) {
+                put("petUnlock", JsonObject(afterPets.filter { (k, v) -> beforePets?.get(k) != v }))
+            }
+        } else include("petUnlock")
+    }
     if (plan.enableRebornCard) include("rebornCard")
     if (plan.maxRoomObjects) include("roomObjectLevel")
     if (plan.editGems) include("gems", "lastGems", "cumulativeGems")

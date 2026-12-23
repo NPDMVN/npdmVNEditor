@@ -1,5 +1,9 @@
 package com.dmedit.feature.spoofer
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.dmedit.core.shell.installedGameVersion
+import com.dmedit.core.shell.requireWritable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dmedit.core.model.EmulatorType
@@ -29,6 +33,7 @@ internal fun SpooferState.afterRefresh(previous: SpooferState) =
 
 @HiltViewModel
 class SpooferViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val rustCore: RustCoreEngine,
     private val rootProber: AdaptiveRootProber,
     private val rootBackend: AndroidRootBackend,
@@ -135,6 +140,7 @@ class SpooferViewModel @Inject constructor(
                 rustCore.sanitizePlayerPrefs(xml, bundle.profile.sanitizer)
             }
             if (cleaned.removedKeys.isNotEmpty()) {
+                context.installedGameVersion(pkg, bundle.profile).requireWritable()
                 rootBackend.writeBytesTransactional(
                     path = prefsPath,
                     bytes = cleaned.xml.toByteArray(Charsets.UTF_8),
@@ -190,7 +196,7 @@ class SpooferViewModel @Inject constructor(
         perform(action = {
             val rootInfo = rootProber.probe()
             val origBackup = storagePaths.getSsaidBackupFile(rootInfo.activeUserId)
-            check(origBackup.exists()) { "Chưa có bản sao lưu SSAID gốc" }
+            check(origBackup.exists()) { bi("Chưa có bản sao lưu SSAID gốc", "No original SSAID backup found") }
             val bytes = withContext(Dispatchers.IO) { origBackup.readBytes() }
             withContext(Dispatchers.Default) { rustCore.inspectSsaid(bytes, _state.value.packageName) }
             val ssaidPath = rootBackend.resolveSsaidPath(rootInfo.activeUserId)

@@ -78,7 +78,7 @@ class AndroidRootBackend @Inject constructor(
         val result = rootProber.execRoot(
             "(cd $quoted && set -- ./* && { [ -e \"\$1\" ] || [ -L \"\$1\" ] || exit 0; $stat; })"
         )
-        check(result.isSuccess) { "Không đọc được thư mục '$dir': ${result.stderrText}" }
+        check(result.isSuccess) { bi("Không đọc được thư mục '$dir': ${result.stderrText}", "Cannot read directory '$dir': ${result.stderrText}") }
         return result.stdout.map(::parseStatRow)
     }
 
@@ -190,7 +190,7 @@ class AndroidRootBackend @Inject constructor(
                 val chmodCmd = rootProber.buildToolCommand("chmod", "644 $qDst")
                 val res = rootProber.execRoot("$cpCmd && $chmodCmd")
                 check(res.isSuccess && tempOut.exists()) {
-                    "Không thể đọc tệp '$path': ${res.stderrText}"
+                    bi("Không thể đọc tệp '$path': ${res.stderrText}", "Cannot read file '$path': ${res.stderrText}")
                 }
                 tempOut.readBytes()
             } finally {
@@ -282,7 +282,10 @@ class AndroidRootBackend @Inject constructor(
                 if (!writeSucceeded) {
                     val mkdirRes = rootProber.execRoot(rootProber.buildToolCommand("mkdir", "-p $qParent"))
                     check(mkdirRes.isSuccess) {
-                        "Không tạo được thư mục '$parentDir': ${mkdirRes.stderrText.ifBlank { mkdirRes.stdoutText }}"
+                        bi(
+                            "Không tạo được thư mục '$parentDir': ${mkdirRes.stderrText.ifBlank { mkdirRes.stdoutText }}",
+                            "Cannot create directory '$parentDir': ${mkdirRes.stderrText.ifBlank { mkdirRes.stdoutText }}"
+                        )
                     }
 
                     val stage = rootProber.buildToolCommand("cp", "$qStage $qTmpTarget")
@@ -311,10 +314,13 @@ class AndroidRootBackend @Inject constructor(
 
                 // Step 5: Mandatory post-write disk read-back verification!
                 val verifyBytes = readBytes(path).getOrElse { err ->
-                    error("Đã ghi nhưng không đọc kiểm chứng lại được '$path': ${err.message}")
+                    error(bi("Đã ghi nhưng không đọc kiểm chứng lại được '$path': ${err.message}", "Written but failed to read back '$path': ${err.message}"))
                 }
                 check(verifyBytes.contentEquals(bytes)) {
-                    "Xác thực ghi đĩa thất bại cho '$path' (mong đợi ${bytes.size} bytes, thực tế trên đĩa ${verifyBytes.size} bytes). Hãy kiểm tra quyền Root/SELinux."
+                    bi(
+                        "Xác thực ghi đĩa thất bại cho '$path' (mong đợi ${bytes.size} bytes, thực tế trên đĩa ${verifyBytes.size} bytes). Hãy kiểm tra quyền Root/SELinux.",
+                        "Disk write verification failed for '$path' (expected ${bytes.size} bytes, actual ${verifyBytes.size} bytes). Check Root/SELinux permissions."
+                    )
                 }
 
                 rollbackFile
@@ -333,7 +339,7 @@ class AndroidRootBackend @Inject constructor(
         runCatching { gate.forPath(path) {
             val cmd = rootProber.buildToolCommand("rm", "-rf ${ShellEscaper.quote(path)}")
             val res = rootProber.execRoot(cmd)
-            check(res.isSuccess) { "Xóa thất bại: ${res.stderrText}" }
+            check(res.isSuccess) { bi("Xóa thất bại: ${res.stderrText}", "Delete failed: ${res.stderrText}") }
         } }
     }
 
@@ -344,7 +350,7 @@ class AndroidRootBackend @Inject constructor(
                 "-f ${ShellEscaper.quote(oldPath)} ${ShellEscaper.quote(newPath)}"
             )
             val res = rootProber.execRoot(cmd)
-            check(res.isSuccess) { "Đổi tên thất bại: ${res.stderrText}" }
+            check(res.isSuccess) { bi("Đổi tên thất bại: ${res.stderrText}", "Rename failed: ${res.stderrText}") }
         } }
     }
 
@@ -384,21 +390,21 @@ class AndroidRootBackend @Inject constructor(
         runCatching {
             val qPkg = ShellEscaper.quote(packageName)
             val res = rootProber.execRoot("am force-stop $qPkg 2>/dev/null || killall $qPkg 2>/dev/null")
-            check(res.isSuccess) { "Không dừng được tiến trình $packageName" }
+            check(res.isSuccess) { bi("Không dừng được tiến trình $packageName", "Cannot force-stop $packageName") }
         }
     }
 
     override suspend fun softRebootSystemServer(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val res = rootProber.execRoot("killall system_server || setprop ctl.restart zygote")
-            check(res.isSuccess) { "Soft reboot thất bại: ${res.stderrText}" }
+            check(res.isSuccess) { bi("Soft reboot thất bại: ${res.stderrText}", "Soft reboot failed: ${res.stderrText}") }
         }
     }
 
     override suspend fun fullRebootDevice(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val res = rootProber.execRoot("reboot")
-            check(res.isSuccess) { "Reboot thất bại: ${res.stderrText}" }
+            check(res.isSuccess) { bi("Reboot thất bại: ${res.stderrText}", "Reboot failed: ${res.stderrText}") }
         }
     }
 
@@ -412,7 +418,7 @@ class AndroidRootBackend @Inject constructor(
     suspend fun listFileNamesByMtimeFast(dirPath: String): List<String> {
         val cmd = rootProber.buildToolCommand("ls", "-1t -p ${ShellEscaper.quote(dirPath)}")
         val res = rootProber.execRoot(cmd)
-        check(res.isSuccess) { "Không đọc được $dirPath: ${res.stderrText}" }
+        check(res.isSuccess) { bi("Không đọc được $dirPath: ${res.stderrText}", "Cannot read $dirPath: ${res.stderrText}") }
         return res.stdout.filter { it.isNotEmpty() && !it.endsWith("/") && '/' !in it }
     }
 

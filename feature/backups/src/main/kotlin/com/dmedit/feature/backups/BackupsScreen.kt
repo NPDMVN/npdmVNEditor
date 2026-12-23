@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,6 +46,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -90,6 +92,11 @@ fun BackupsScreen(
     var filter by remember { mutableStateOf("") }
     val visible = remember(state.backups, filter, lang) { state.backups.filter { it.matchesFilter(filter) } }
     var deleteTarget by remember { mutableStateOf<BackupArchiveInfo?>(null) }
+
+    androidx.lifecycle.compose.LifecycleResumeEffect(viewModel) {
+        viewModel.refresh()
+        onPauseOrDispose { }
+    }
 
     androidx.compose.runtime.LaunchedEffect(incomingBackupUri) {
         if (incomingBackupUri != null) {
@@ -179,10 +186,18 @@ fun BackupsScreen(
                 ) {
                     items(visible, key = { it.filePath }, contentType = { "backup" }) { archive ->
                         var rowMenuExpanded by remember(archive.filePath) { mutableStateOf(false) }
+                        val verStatus = state.verificationStatus[archive.filePath]
+                            ?: if (archive.isLegacySkdb) BackupVerificationStatus.LEGACY else BackupVerificationStatus.UNVERIFIED
+                        val isVerifying = state.verifyingPath == archive.filePath
                         ListItem(
                             modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { inspectTarget = archive },
                             leadingContent = {
-                                val badgeColor = if (archive.isLegacySkdb) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+                                val badgeColor = when (verStatus) {
+                                    BackupVerificationStatus.CORRUPTED -> MaterialTheme.colorScheme.error
+                                    BackupVerificationStatus.VERIFIED -> MaterialTheme.colorScheme.primary
+                                    BackupVerificationStatus.LEGACY -> MaterialTheme.colorScheme.tertiary
+                                    BackupVerificationStatus.UNVERIFIED -> MaterialTheme.colorScheme.secondary
+                                }
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
@@ -206,9 +221,18 @@ fun BackupsScreen(
                                 )
                             },
                             supportingContent = {
-                                val badge = if (archive.isLegacySkdb) "SKDB Legacy" else "SKDB v2 (SHA-256)"
-                                val sanitized = if (archive.manifest?.sanitized == true) bi(" • Đã lọc hoặc bỏ XML", " • XML filtered or omitted", lang) else ""
-                                Text(archive.dateLabel() + " · " + archive.sourceLabel() + " · $badge • ${archive.entryNames.size} ${bi("tệp", "files", lang)} • ${archive.sizeBytes / 1024} KB$sanitized")
+                                val statusBadge = when {
+                                    isVerifying -> bi("Đang kiểm tra SHA-256…", "Verifying SHA-256…", lang)
+                                    verStatus == BackupVerificationStatus.VERIFIED -> bi("✓ Đã xác minh SHA-256", "✓ SHA-256 verified", lang)
+                                    verStatus == BackupVerificationStatus.CORRUPTED -> bi("✗ Hỏng / sai SHA-256", "✗ Corrupted / SHA-256 mismatch", lang)
+                                    verStatus == BackupVerificationStatus.LEGACY -> bi("SKDB Legacy (không SHA-256)", "SKDB Legacy (no SHA-256)", lang)
+                                    else -> bi("SKDB v2 (chưa kiểm tra)", "SKDB v2 (unverified)", lang)
+                                }
+                                val sanitized = " • " + archive.privacyLabel()
+                                Text(
+                                    text = archive.dateLabel() + " · " + archive.sourceLabel() + " · $statusBadge • ${archive.entryNames.size} ${bi("tệp", "files", lang)} • ${archive.sizeBytes / 1024} KB$sanitized",
+                                    color = if (verStatus == BackupVerificationStatus.CORRUPTED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             },
                             trailingContent = {
                                 if (isCompactWidth) {
@@ -225,6 +249,12 @@ fun BackupsScreen(
                                                 onDismissRequest = { rowMenuExpanded = false }
                                             ) {
                                                 DropdownMenuItem(
+                                                    text = { Text(bi("Kiểm tra SHA-256", "Verify SHA-256", lang)) },
+                                                    leadingIcon = { Icon(Icons.Default.VerifiedUser, contentDescription = null) },
+                                                    enabled = state.verifyingPath == null,
+                                                    onClick = { rowMenuExpanded = false; viewModel.verifyBackupIntegrity(archive) }
+                                                )
+                                                DropdownMenuItem(
                                                     text = { Text(bi("Xuất sang thư mục chia sẻ", "Export to Shared Folder", lang)) },
                                                     leadingIcon = { Icon(Icons.Default.FolderShared, contentDescription = null) },
                                                     onClick = { rowMenuExpanded = false; exportTarget = archive }
@@ -239,6 +269,12 @@ fun BackupsScreen(
                                     }
                                 } else {
                                     Row {
+                                        IconButton(
+                                            onClick = { viewModel.verifyBackupIntegrity(archive) },
+                                            enabled = state.verifyingPath == null
+                                        ) {
+                                            Icon(Icons.Default.VerifiedUser, contentDescription = bi("Kiểm tra SHA-256", "Verify SHA-256", lang))
+                                        }
                                         IconButton(onClick = { inspectTarget = archive }) {
                                             Icon(Icons.Default.Restore, contentDescription = bi("Khôi phục / Sửa", "Restore / Edit", lang))
                                         }
@@ -260,28 +296,57 @@ fun BackupsScreen(
     }
 
     exportTarget?.let { archive ->
+        val names = remember(archive) {
+            archive.manifest?.entries.orEmpty().filterNot { it.isSharedPrefs }.map { it.targetRelativePath }
+        }
+        val uids = remember(names) { sourceUids(names) }
+        var selectedUid by remember(archive) { mutableStateOf(uids.singleOrNull()) }
         var filtered by remember(archive) { mutableStateOf(archive.manifest != null) }
+        val planned = remember(names, selectedUid) { runCatching { sharePlan(names, selectedUid) } }
+        val kept = planned.getOrNull()?.size ?: 0
         AlertDialog(
             onDismissRequest = { exportTarget = null },
-            title = { Text(bi("Xuất sang thư mục chia sẻ", "Export to shared folder", lang)) },
+            title = { Text(bi("Xuất bản sao lưu", "Export backup", lang)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (archive.manifest != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = filtered, onCheckedChange = { filtered = it })
-                            Text(bi("Bỏ XML và đổi tên gói", "Omit XML and rename archive", lang))
+                            Text(bi("Tạo bản chia sẻ đã lọc", "Create a filtered share copy", lang))
                         }
                     }
-                    Text(if (filtered) bi(
-                        "Tệp game bên trong vẫn có thể chứa UID. Bản lọc không có XML để khôi phục đầy đủ.",
-                        "Game files may still contain UIDs. This copy omits XML and cannot restore it.", lang)
-                    else bi("Gói gốc có thể chứa UID và thông tin đăng nhập. Chỉ chia sẻ với người bạn tin cậy.",
-                        "The original may contain UIDs and sign-in data. Only share it with someone you trust.", lang))
+                    if (filtered) {
+                        if (uids.isNotEmpty()) {
+                            Text(bi("Tài khoản nguồn", "Source account", lang), style = MaterialTheme.typography.titleSmall)
+                            uids.forEach { uid ->
+                                Row(Modifier.fillMaxWidth().clickable { selectedUid = uid }, verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = uid == selectedUid, onClick = { selectedUid = uid })
+                                    Text(uid)
+                                }
+                            }
+                        }
+                        Text(bi("Bỏ XML, che UID trong tên tệp và lọc các trường tài khoản đã biết. Chỉ chia sẻ với người bạn tin cậy.",
+                            "Omits XML, masks UIDs in filenames and removes known account fields. Share only with people you trust.", lang))
+                        if (uids.size > 1) Text(bi("Gói nhiều UID sẽ bỏ cả game.data và tệp không rõ nguồn.",
+                            "Multi-account exports exclude game.data and unscoped files.", lang))
+                        if (planned.isFailure) {
+                            Text(planned.exceptionOrNull()?.message.orEmpty(), color = MaterialTheme.colorScheme.error)
+                        } else {
+                            val excluded = archive.entryNames.size - kept
+                            Text(bi("Xuất $kept tệp · Bỏ qua $excluded", "Export $kept files · Skip $excluded", lang))
+                            val keptPaths = planned.getOrNull().orEmpty().keys.map { "files/$it" }
+                            archive.entryNames.filterNot { it in keptPaths }.forEach {
+                                Text("− $it", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    } else Text(bi("Gói gốc có thể chứa UID và thông tin đăng nhập. Hãy giữ riêng.",
+                        "The original can contain UIDs and sign-in data. Keep it private.", lang),
+                        color = MaterialTheme.colorScheme.error)
                 }
             },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { TextButton(enabled = !filtered || kept > 0, onClick = {
                 exportTarget = null
-                viewModel.exportToSharedFolder(archive, filtered)
+                viewModel.exportToSharedFolder(archive, filtered, selectedUid)
             }) { Text(bi("Xuất", "Export", lang)) } },
             dismissButton = { TextButton(onClick = { exportTarget = null }) { Text(bi("Hủy", "Cancel", lang)) } }
         )
@@ -309,9 +374,12 @@ fun BackupsScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(bi("Tự động xóa Account / Cloud ID", "Strip Account / Cloud ID automatically", lang), modifier = Modifier.weight(1f))
-                        Switch(checked = sanitizeAccount, onCheckedChange = { sanitizeAccount = it })
+                        Text(bi("Lọc thông tin tài khoản trong XML", "Filter account fields in XML", lang), modifier = Modifier.weight(1f))
+                        Switch(checked = includePrefs && sanitizeAccount, enabled = includePrefs, onCheckedChange = { sanitizeAccount = it })
                     }
+                    Text(bi("Bản cá nhân vẫn có thể chứa UID. Trùng tên sẽ tự thêm số.",
+                        "Personal backups may contain UIDs. Duplicate names get a number.", lang),
+                        style = MaterialTheme.typography.bodySmall)
                     if (state.hasSharedPrefs) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Checkbox(checked = includePrefs, onCheckedChange = { includePrefs = it })
@@ -350,10 +418,47 @@ fun BackupsScreen(
         )
     }
 
+    state.pendingRestore?.let { pending ->
+        val plan = pending.preview
+        val uid = plan.uid.ifBlank { bi("Khách", "Guest", lang) }
+        AlertDialog(
+            onDismissRequest = viewModel::cancelRestore,
+            title = { Text(bi("Xem trước khôi phục", "Restore preview", lang)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(pending.archive.fileName, style = MaterialTheme.typography.titleMedium)
+                    Text("${plan.packageName} · ${plan.version}")
+                    Text("UID · $uid")
+                    if (pending.archive.manifest == null) Text(bi("Legacy không có mã SHA-256.", "Legacy has no SHA-256.", lang),
+                        color = MaterialTheme.colorScheme.error)
+                    for ((label, names) in listOf(
+                        bi("Ghi đè", "Overwrite", lang) to plan.overwritten,
+                        bi("Tạo mới", "Create", lang) to plan.created,
+                        bi("Giữ nguyên", "Unchanged", lang) to plan.unchanged
+                    )) {
+                        Text("$label (${names.size})", style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary)
+                        for (name in names) Text(name, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (plan.count == 0) Text(bi("Không có thay đổi.", "No changes.", lang))
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = plan.count > 0 && !state.isLoading, onClick = { viewModel.confirmRestore(pending) }) {
+                    Text(bi("Khôi phục ${plan.count} tệp", "Restore ${plan.count} files", lang))
+                }
+            },
+            dismissButton = { TextButton(onClick = viewModel::cancelRestore) { Text(bi("Hủy", "Cancel", lang)) } }
+        )
+    }
+
     inspectTarget?.let { archive ->
         var selectedEntries by remember(archive) { mutableStateOf(archive.entryNames.toSet()) }
         val profileId = archive.manifest?.gameProfileId ?: state.activeProfileId
         val pkgName = archive.manifest?.packageName ?: state.activePackageName
+        val verStatus = state.verificationStatus[archive.filePath]
+        val isCorrupted = verStatus == BackupVerificationStatus.CORRUPTED
+        val shared = archive.hasSharedEntries()
 
         AlertDialog(
             onDismissRequest = { inspectTarget = null },
@@ -361,6 +466,16 @@ fun BackupsScreen(
             text = {
                 Column {
                     Text(pkgName, style = MaterialTheme.typography.labelLarge)
+                    if (shared) Text(bi("Để nạp bản chia sẻ, vào Sửa nhanh → Chuyển UID → Nạp .skdb.",
+                        "For a share copy, open Quick Mod → Transfer UID → Import .skdb.", lang),
+                        color = MaterialTheme.colorScheme.primary)
+                    if (isCorrupted) {
+                        Text(
+                            bi("Gói này không vượt qua kiểm tra SHA-256 nên đã bị chặn khôi phục.", "This archive failed SHA-256 verification and cannot be restored.", lang),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     Text(
                         text = bi(
                             "Chọn các tệp muốn khôi phục hoặc nhấn biểu tượng bút để chỉnh sửa trực tiếp bên trong .skdb:",
@@ -402,14 +517,22 @@ fun BackupsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.restoreBackup(archive, selectedEntries)
+                        viewModel.previewRestore(archive, selectedEntries)
                         inspectTarget = null
                     },
-                    enabled = selectedEntries.isNotEmpty()
-                ) { Text(bi("Khôi phục đã chọn", "Restore Selected", lang)) }
+                    enabled = selectedEntries.isNotEmpty() && !isCorrupted && !shared && state.verifyingPath == null && !state.isLoading
+                ) { Text(bi("Xem trước", "Preview", lang)) }
             },
             dismissButton = {
-                TextButton(onClick = { inspectTarget = null }) { Text(bi("Đóng", "Close", lang)) }
+                Row {
+                    if (archive.manifest != null) {
+                        TextButton(
+                            enabled = state.verifyingPath == null,
+                            onClick = { viewModel.verifyBackupIntegrity(archive) }
+                        ) { Text(bi("Kiểm tra SHA-256", "Verify SHA-256", lang)) }
+                    }
+                    TextButton(onClick = { inspectTarget = null }) { Text(bi("Đóng", "Close", lang)) }
+                }
             }
         )
     }

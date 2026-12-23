@@ -454,14 +454,8 @@ private fun FileEntryRow(
     )
 }
 
-private val UID_SHARD_REGEX =
-    Regex("^[a-z0-9_]+_([0-9]+|[0-9a-z][0-9a-z-]{5,63})_\\.data(?:\\.(?:new|rij))?$", RegexOption.IGNORE_CASE)
-
-internal fun extractUidFromShardName(fileName: String): String? {
-    val uid = UID_SHARD_REGEX.matchEntire(fileName)?.groupValues?.getOrNull(1) ?: return null
-    if (uid.equals("LOCAL", ignoreCase = true) || uid.none { it.isDigit() }) return null
-    return uid
-}
+internal fun extractUidFromShardName(fileName: String): String? =
+    com.dmedit.core.shell.SoulKnightQuickPatchEngine.matchUidShardFile(fileName)?.second
 
 private val DEFAULT_NO_UID_SHARD_REGEX = Regex(
     "^(?:(?:item_data|season_data|escape_season_data|escape_run_save|statistic|weapon_evolution_data|misc_data|monsrise_data|bp_data|task|pvp_data|setting|mall_reload_data)\\.data(?:\\.(?:new|rij))?|[a-z0-9_]+_LOCAL\\.data(?:\\.(?:new|rij))?)$",

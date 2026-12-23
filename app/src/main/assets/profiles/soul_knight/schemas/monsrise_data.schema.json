@@ -6,7 +6,7 @@
   "descriptionEn": "Unlock 25 level 5 monsters and 35 level 8 emblems.",
   "description": "Mở khóa toàn bộ 25 Quái vật cấp 5 và 35 Ấn ký cấp 8 trong Đấu trường Quái vật.",
   "catalogRef": "catalogs/items_vi_en.json",
-  "presetRef": "presets/full_resources_80810.json",
+  "presetRef": "presets/full_resources_80900.json",
   "sections": [
     {
       "id": "monsters",

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.sp
@@ -91,6 +92,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dmedit.core.shell.AppLanguage
 import com.dmedit.core.shell.AppLocaleHolder
+import com.dmedit.core.shell.readOnlyReason
 import com.dmedit.core.shell.HealthSeverity
 import com.dmedit.core.shell.HeroOption
 import com.dmedit.core.shell.PresetCounts
@@ -125,7 +127,7 @@ fun QuickModScreen(
     var showGuideDialog by remember { mutableStateOf(false) }
     var showHeroPickerDialog by remember { mutableStateOf(false) }
     val latest = state.rollbackHistory.latestFor(scan)
-    val canRollback = !blocked && !busy && !state.isScanning && latest?.missingCount == 0
+    val canRollback = scan.installedGameVersion?.canWrite == true && !blocked && !busy && !state.isScanning && latest?.missingCount == 0
     var showCloneUidDialog by remember { mutableStateOf(false) }
 
 
@@ -141,6 +143,7 @@ fun QuickModScreen(
     val wide = isWideScreen && config.screenWidthDp >= 730 && config.fontScale <= 1.4f
     val colors = MaterialTheme.colorScheme
     val active = scan.hasRoot && scan.packageName.isNotBlank()
+    val readOnly = scan.installedGameVersion?.canWrite != true
     val working = busy || state.isScanning
     val overview: LazyListScope.() -> Unit = {
         item("overview", "overview") {
@@ -176,7 +179,7 @@ fun QuickModScreen(
                 options()
             }
         }
-        ReviewBar(plan, lang, working, active && !working && !blocked && plan.selectedCount > 0 && !plan.hasMissingCurrency, canRollback,
+        ReviewBar(plan, lang, working, active && !working && !blocked && !readOnly && plan.selectedCount > 0 && !plan.hasMissingCurrency, canRollback,
             onToggleBackup = { checked -> viewModel.updatePlan { it.copy(autoCreateSkdbBackup = checked) } },
             onUndo = { viewModel.requestRollback(latest) }, onReview = viewModel::reviewSelected)
     }
@@ -188,6 +191,14 @@ fun QuickModScreen(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (active) {
                         Text(scan.packageName, fontWeight = FontWeight.SemiBold)
+                        scan.installedGameVersion?.let { ver ->
+                            Text(
+                                bi("Phiên bản cài đặt: ", "Installed version: ", lang) + ver.summaryLabel(lang),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (!ver.canWrite)
+                                    colors.error else colors.onSurfaceVariant
+                            )
+                        }
                         Text(if (scan.preferModernFormat) bi("Định dạng mới", "Modern format", lang)
                             else bi("Định dạng cũ", "Classic format", lang))
                         Text(bi("Tệp đã quét", "Scanned files", lang), style = MaterialTheme.typography.titleSmall)
@@ -206,7 +217,7 @@ fun QuickModScreen(
     }
 
     state.preview?.let { preview ->
-        SavePreviewDialog(preview, lang, !busy && !blocked && !state.isScanning,
+        SavePreviewDialog(preview, lang, !readOnly && !busy && !blocked && !state.isScanning,
             viewModel::confirmPreview, viewModel::dismissPreview)
     }
 
@@ -221,7 +232,7 @@ fun QuickModScreen(
     state.healthReport?.let { report ->
         SaveHealthDialog(
             report = report,
-            isBusy = busy,
+            isBusy = busy || readOnly,
             lang = lang,
             onRepair = viewModel::repairHealthIssues,
             onDismiss = viewModel::dismissHealthReport
@@ -241,7 +252,7 @@ fun QuickModScreen(
 
     state.pendingRollback?.let { session ->
         val stillValid = session.matches(scan) && session.missingCount == 0 &&
-            session in state.rollbackHistory && !blocked && !busy && !state.isScanning
+            session in state.rollbackHistory && !readOnly && !blocked && !busy && !state.isScanning
         val uid = session.uid.ifBlank { bi("Khách", "Guest", lang) }
         val time = remember(session.timestampMs) { SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(Date(session.timestampMs)) }
         AlertDialog(
@@ -274,7 +285,7 @@ fun QuickModScreen(
     if (state.showRollbackHistory) {
         RollbackHistoryDialog(
             scan = scan,
-            enabled = !blocked && !busy && !state.isScanning,
+            enabled = !readOnly && !blocked && !busy && !state.isScanning,
             sessions = state.rollbackHistory,
             lang = lang,
             onRestore = viewModel::requestRollback,
@@ -312,6 +323,9 @@ private fun QuickOverview(
     val busy = state.isApplying || state.isBusyTool
     val working = busy || state.isScanning
     val blocked = pending.any { it.packageName == scan.packageName }
+    var showOldUids by rememberSaveable(scan.selectedPackage, scan.detectedActiveUid) { mutableStateOf(false) }
+    val selectedOldUid = scan.detectedActiveUid.isNotBlank() && !scan.selectedUid.equals(scan.detectedActiveUid, true)
+    val uidListExpanded = scan.availableUids.size > 1 && (showOldUids || selectedOldUid)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (pending.isNotEmpty()) {
             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
@@ -362,20 +376,55 @@ private fun QuickOverview(
         }
         GameBanner(scan, lang, state.isScanning, busy, onInfo = onInfo,
             onSelectPackage = viewModel::selectPackage,
-            onRefresh = { viewModel.rescan(followActiveAccount = true) })
-        if (scan.availableUids.size > 1) {
+            onRefresh = { viewModel.rescan(followActiveAccount = true) },
+            uidListExpanded = uidListExpanded,
+            onToggleUids = {
+                showOldUids = !uidListExpanded
+                // Never leave the editor targeting an old UID hidden by the collapsed list.
+                if (selectedOldUid) viewModel.rescan(followActiveAccount = true)
+            })
+        if (scan.hasRoot && scan.packageName.isNotBlank() && scan.installedGameVersion?.canWrite != true) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = colors.errorContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = colors.onErrorContainer,
+                        modifier = Modifier.padding(top = 2.dp).size(18.dp)
+                    )
+                    Text(
+                        text = readOnlyReason(lang),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onErrorContainer
+                    )
+                }
+            }
+        }
+        if (uidListExpanded) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 scan.availableUids.forEach { uid ->
                     val current = scan.detectedActiveUid.equals(uid, true)
                     FilterChip(selected = scan.selectedUid.equals(uid, true), enabled = !working,
                         onClick = { viewModel.selectUid(uid) }, label = {
-                            Text("UID $uid" + if (current) bi(" · Đang dùng", " · Active", lang) else "")
+                            Text(
+                                "UID $uid" + if (current) bi(" · Đang dùng", " · Active", lang) else "",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         })
                 }
             }
-            if (scan.detectedActiveUid.isNotBlank() && !scan.selectedUid.equals(scan.detectedActiveUid, true)) {
-                Text(bi("Game đang dùng UID ${scan.detectedActiveUid}. Hãy quét lại để đồng bộ.",
-                    "Game signed in as ${scan.detectedActiveUid}. Rescan to sync.", lang), color = colors.error)
+            if (selectedOldUid) {
+                Text(bi("Game đang dùng UID ${scan.detectedActiveUid}. Nhấn “Ẩn UID cũ” để quay về UID này.",
+                    "The game is using UID ${scan.detectedActiveUid}. Tap “Hide old UIDs” to return to it.", lang), color = colors.error)
             }
         }
         ToolShortcuts(lang, scan, working, blocked, viewModel::runHealthCheck, onClone,
@@ -406,8 +455,11 @@ private fun QuickOptions(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        item("protection", "protection") {
+            OwnershipProtectionCard(plan.skipProtectedOwnershipItems, !working, lang, update)
+        }
         item("heroes", "group") {
-            HeroesAndRoomCard(heroes, scan.availableHeroes.size.coerceAtLeast(42), scan.availablePetsCount.coerceAtLeast(58),
+            HeroesAndRoomCard(heroes, scan.availableHeroes.size.coerceAtLeast(42), scan.availablePetsCount.coerceAtLeast(59),
                 !working, lang, update, onHeroes)
         }
         item("currencies", "group") {
@@ -551,8 +603,8 @@ private fun SoulKnightNotesDialog(
             ) {
                 Text(
                     bi(
-                        "npdmVNEditor v$version (Soul Knight 8.8.1) • Được tạo bởi Nguyễn Phan Đức Mạnh",
-                        "npdmVNEditor v$version (Soul Knight 8.8.1) • Created by Nguyễn Phan Đức Mạnh",
+                        "npdmVNEditor v$version (Soul Knight 8.9.0) • Được tạo bởi Nguyễn Phan Đức Mạnh",
+                        "npdmVNEditor v$version (Soul Knight 8.9.0) • Created by Nguyễn Phan Đức Mạnh",
                         lang
                     ),
                     style = MaterialTheme.typography.labelMedium,
@@ -581,12 +633,12 @@ private fun SoulKnightNotesDialog(
                 )
                 Text(
                     bi(
-                        "1. Mở Soul Knight, đăng nhập tài khoản trước rồi thoát game.\n" +
-                            "2. Mở npdmVNEditor, chọn gói phù hợp ('No-IAP' cho nick chính hoặc 'Full Offline' để mở hết).\n" +
-                            "3. Bấm 'Xem trước', kiểm tra UID và chọn 'Áp dụng' rồi mở game chơi. Nếu muốn quay lại như cũ, bấm 'Hoàn tác'.",
-                        "1. Open Soul Knight, sign in to your account, then close the game.\n" +
-                            "2. Open npdmVNEditor and pick a preset ('No-IAP' for main account or 'Full Offline' to unlock all).\n" +
-                            "3. Tap 'Review', check the UID, then tap 'Apply' and launch the game. Tap 'Rollback' anytime to restore.",
+                        "1. Mở Soul Knight 8.9.0, đăng nhập tài khoản trước rồi thoát game.\n" +
+                            "2. Mở npdmVNEditor, chọn cấu hình phù hợp ('No-IAP', 'Chuẩn Cloud' hoặc 'Full Offline').\n" +
+                            "3. Bấm 'Xem trước', kiểm tra UID rồi chọn 'Áp dụng' và mở game chơi. Muốn quay lại bản gốc, bấm 'Hoàn tác'.",
+                        "1. Open Soul Knight 8.9.0, sign in to your account, then close the game.\n" +
+                            "2. Open npdmVNEditor and pick a preset ('No-IAP', 'Cloud', or 'Full Offline').\n" +
+                            "3. Tap 'Review', verify your UID, then tap 'Apply' and launch the game. Tap 'Rollback' anytime to restore.",
                         lang
                     ),
                     style = MaterialTheme.typography.bodySmall
@@ -599,14 +651,14 @@ private fun SoulKnightNotesDialog(
                 )
                 Text(
                     bi(
-                        "• Luôn dùng tab Sửa Nhanh để app tự chọn đúng tài khoản (UID hiện tại: ${selectedUid.ifBlank { "chưa phát hiện" }}).\n" +
-                            "• Không tự ý sửa các tệp tô đỏ 'DATA MẶC ĐỊNH' ở tab Tệp Save.\n" +
-                            "• Không nên chỉnh Cá khô (Fish Chips) vì đây là tiền nạp thật.\n" +
-                            "• Nên chạy 'Khám sức khỏe Save' trước khi tải dữ liệu lên Cloud.",
+                        "• Luôn dùng tab Sửa nhanh để app tự chọn đúng tài khoản (UID hiện tại: ${selectedUid.ifBlank { "chưa phát hiện" }}).\n" +
+                            "• Không tự ý sửa các tệp tô đỏ 'DATA MẶC ĐỊNH' ở tab Tệp dữ liệu.\n" +
+                            "• Không nên chỉnh Cá khô (tiền nạp); giữ bật lọc 6 mục Thời Trang Rực Rỡ 8.9.0 khi đồng bộ Cloud.\n" +
+                            "• Nên bấm 'Kiểm tra' trước khi tải dữ liệu lên Cloud.",
                         "• Use Quick Mod so the app locks onto your exact account (current UID: ${selectedUid.ifBlank { "none" }}).\n" +
                             "• Do not edit red-flagged 'DEFAULT DATA' files in Save Files.\n" +
-                            "• Avoid modifying Fish Chips (real-money currency).\n" +
-                            "• Run 'Save Health Check' before uploading to Cloud.",
+                            "• Avoid modifying Fish Chips (paid currency); keep the 6 server-verified 8.9.0 items skipped when using Cloud.\n" +
+                            "• Run 'Check' before uploading to Cloud.",
                         lang
                     ),
                     style = MaterialTheme.typography.bodySmall
@@ -1083,6 +1135,50 @@ private fun SavePreviewDialog(
     )
 }
 
+@Composable
+private fun OwnershipProtectionCard(
+    skipProtected: Boolean,
+    enabled: Boolean,
+    lang: AppLanguage,
+    onUpdate: ((QuickModPlan) -> QuickModPlan) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = if (skipProtected) colors.secondaryContainer.copy(alpha = 0.55f) else colors.errorContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, if (skipProtected) colors.secondary.copy(alpha = 0.4f) else colors.error.copy(alpha = 0.45f))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            CheckRow(
+                label = bi(
+                    "Bỏ qua 6 vật phẩm kiểm tra quyền sở hữu 8.9.0 (khuyến nghị)",
+                    "Skip 6 Soul Knight 8.9.0 server-verified items (recommended)",
+                    lang
+                ),
+                checked = skipProtected,
+                enabled = enabled
+            ) { checked ->
+                onUpdate { it.copy(skipProtectedOwnershipItems = checked) }
+            }
+            Text(
+                text = if (skipProtected) bi(
+                    "Đang bỏ qua 6 mục Thời Trang Rực Rỡ bị máy chủ xác thực trực tuyến: Cơ Giới Cơ Skin #10 (c_37_s_10), Tuần Lộc Cơ Bắp (pet_58), Hiệu ứng kết liễu #9–10, Skin weapon_012_s_1 & weapon_300_s_1.",
+                    "Skipping 6 server-verified Shining Wardrobe items: Machina Skin #10 (c_37_s_10), Muscle Reindeer (pet_58), Kill Effects #9–10, weapon_012_s_1 & weapon_300_s_1.",
+                    lang
+                ) else bi(
+                    "Đang ghi 6 mục Thời Trang Rực Rỡ vào save — máy chủ 8.9.0 vẫn khóa xác thực trực tuyến và có thể ghi nhận lệch save.",
+                    "Writing 6 Shining Wardrobe items to local save — 8.9.0 still enforces online ownership checks and may flag discrepancy.",
+                    lang
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(start = 42.dp, end = 6.dp, bottom = 6.dp)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeroesAndRoomCard(
@@ -1167,9 +1263,14 @@ private fun HeroesAndRoomCard(
                         "Unlock Gem-Only Skins — No-IAP ($scopeSuffix)",
                         lang
                     )
+                    plan.skipProtectedOwnershipItems -> bi(
+                        "Mở trang phục ($scopeSuffix, bỏ qua Cơ Giới Cơ #10)",
+                        "Unlock Hero Skins ($scopeSuffix, skips Machina #10)",
+                        lang
+                    )
                     else -> bi(
                         "Mở tất cả trang phục ($scopeSuffix)",
-                        "Unlock Full 100% Hero Skins ($scopeSuffix)",
+                        "Unlock All Hero Skins ($scopeSuffix)",
                         lang
                     )
                 },
@@ -1199,7 +1300,16 @@ private fun HeroesAndRoomCard(
             CheckRow(bi("Mở kỹ năng 1, 2 và 3 ($scopeSuffix)", "Unlock All Skills 1/2/3 ($scopeSuffix)", lang), plan.unlockSkills, enabled) {
                 onUpdate { p -> p.copy(unlockSkills = it) }
             }
-            CheckRow(bi("Mở khóa $totalPetsCount thú cưng", "Unlock All $totalPetsCount Pets", lang), plan.unlockPets, enabled) {
+            val petsLabel = if (plan.skipProtectedOwnershipItems && totalPetsCount > 1) {
+                bi(
+                    "Mở khóa ${totalPetsCount - 1}/$totalPetsCount thú cưng (bỏ qua Tuần Lộc Cơ Bắp)",
+                    "Unlock ${totalPetsCount - 1}/$totalPetsCount Pets (skips Muscle Reindeer)",
+                    lang
+                )
+            } else {
+                bi("Mở khóa $totalPetsCount thú cưng", "Unlock All $totalPetsCount Pets", lang)
+            }
+            CheckRow(petsLabel, plan.unlockPets, enabled) {
                 onUpdate { p -> p.copy(unlockPets = it) }
             }
             CheckRow(bi("Bật thẻ hồi sinh miễn phí", "Enable Free Revive Card (rebornCard)", lang), plan.enableRebornCard, enabled) {
@@ -1321,14 +1431,14 @@ private fun InventoryAndGearCard(
                 onUpdate { p -> p.copy(fullSeeds = it) }
             }
             CheckRow(
-                bi("Nạp & Mở khóa Full ${counts.blueprints} Bản vẽ (Researched)", "Unlock All ${counts.blueprints} Blueprints (Researched)", lang),
+                bi("Mở ${counts.blueprints} bản vẽ (đã nghiên cứu)", "Unlock All ${counts.blueprints} Blueprints (Researched)", lang),
                 plan.fullBlueprints,
                 enabled
             ) {
                 onUpdate { p -> p.copy(fullBlueprints = it) }
             }
             CheckRow(
-                bi("Nạp ${counts.tickets} loại phiếu, vé dùng thử và lông vũ Boss Rush (×${plan.ticketQty}), kèm vé đặc biệt",
+                bi("Thêm ${counts.tickets} loại phiếu, vé dùng thử và lông vũ Boss Rush (×${plan.ticketQty}), kèm vé đặc biệt",
                     "Add ${counts.tickets} voucher types, trial tickets and Boss Rush feathers (×${plan.ticketQty}), plus special tickets", lang),
                 plan.fullTickets,
                 enabled
@@ -1386,7 +1496,7 @@ private fun WeaponsAndModesCard(
             }
             CheckRow(
                 bi(
-                    "Mở Full ${counts.escapeScenes} Bản đồ, ${counts.escapeBeacons} Trụ, ${counts.escapeHeroes} Tướng, ${counts.escapeNpcs} NPC & ${counts.escapeUpgrades} Nâng cấp Đảo Điên (Escape)",
+                    "Mở ${counts.escapeScenes} bản đồ, ${counts.escapeBeacons} trụ, ${counts.escapeHeroes} tướng, ${counts.escapeNpcs} NPC & ${counts.escapeUpgrades} nâng cấp Đảo Điên",
                     "Unlock All ${counts.escapeScenes} Escape Maps, ${counts.escapeBeacons} Beacons, ${counts.escapeHeroes} Heroes, ${counts.escapeNpcs} NPCs & ${counts.escapeUpgrades} Base Upgrades",
                     lang
                 ),
@@ -1397,7 +1507,7 @@ private fun WeaponsAndModesCard(
             }
             CheckRow(
                 bi(
-                    "Mở khóa Full ${counts.escapeCraftBlueprints} Bản vẽ chế tạo Workshop Đảo Điên",
+                    "Mở ${counts.escapeCraftBlueprints} bản vẽ chế tạo Đảo Điên",
                     "Unlock All ${counts.escapeCraftBlueprints} Escape Workshop Craft Blueprints",
                     lang
                 ),
@@ -1417,11 +1527,20 @@ private fun WeaponsAndModesCard(
             ) {
                 onUpdate { p -> p.copy(autoCreateMissingModeFiles = it) }
             }
-            CheckRow(
-                bi("Mở ${counts.weaponEvolutions} vũ khí tiến hóa và trang phục vũ khí", "Unlock All ${counts.weaponEvolutions} Weapon Evolutions & Weapon Skins", lang),
-                plan.fullWeaponEvolutions,
-                enabled
-            ) {
+            val weaponEvoLabel = if (plan.skipProtectedOwnershipItems && counts.weaponEvolutions > 1) {
+                bi(
+                    "Mở ${counts.weaponEvolutions - 1}/${counts.weaponEvolutions} vũ khí tiến hóa và trang phục (bỏ qua 2 skin 8.9.0)",
+                    "Unlock ${counts.weaponEvolutions - 1}/${counts.weaponEvolutions} Weapon Evolutions & Skins (skips 2 8.9.0 skins)",
+                    lang
+                )
+            } else {
+                bi(
+                    "Mở ${counts.weaponEvolutions} vũ khí tiến hóa và trang phục vũ khí",
+                    "Unlock All ${counts.weaponEvolutions} Weapon Evolutions & Weapon Skins",
+                    lang
+                )
+            }
+            CheckRow(weaponEvoLabel, plan.fullWeaponEvolutions, enabled) {
                 onUpdate { p -> p.copy(fullWeaponEvolutions = it) }
             }
             CheckRow(
@@ -1446,17 +1565,30 @@ private fun WeaponsAndModesCard(
                 onUpdate { p -> p.copy(expandEscapeStorage = it) }
             }
             CheckRow(
-                bi("Nạp Full ${counts.monsters} Quái vật Lv.5, ${counts.emblems} Ấn ký Lv.8 & ${counts.monsterStages} Màn Quái vật", "Max ${counts.monsters} Monsters (Lv.5), ${counts.emblems} Emblems (Lv.8) & ${counts.monsterStages} Monster Rise Stages", lang),
+                bi(
+                    "Mở ${counts.monsters} quái vật Lv.5, ${counts.emblems} ấn ký Lv.8 & ${counts.monsterStages} màn Đấu trường Quái vật",
+                    "Max ${counts.monsters} Monsters (Lv.5), ${counts.emblems} Emblems (Lv.8) & ${counts.monsterStages} Monster Rise Stages",
+                    lang
+                ),
                 plan.fullMonsterRise,
                 enabled
             ) {
                 onUpdate { p -> p.copy(fullMonsterRise = it) }
             }
-            CheckRow(
-                bi("Mở ${counts.killEffects} hiệu ứng kết liễu", "Unlock All ${counts.killEffects} Kill Effects (misc_data)", lang),
-                plan.fullKillEffects,
-                enabled
-            ) {
+            val killEffectsLabel = if (plan.skipProtectedOwnershipItems && counts.killEffects > 2) {
+                bi(
+                    "Mở ${counts.killEffects - 2}/${counts.killEffects} hiệu ứng kết liễu (bỏ qua #9–10)",
+                    "Unlock ${counts.killEffects - 2}/${counts.killEffects} Kill Effects (skips #9–10)",
+                    lang
+                )
+            } else {
+                bi(
+                    "Mở ${counts.killEffects} hiệu ứng kết liễu",
+                    "Unlock All ${counts.killEffects} Kill Effects",
+                    lang
+                )
+            }
+            CheckRow(killEffectsLabel, plan.fullKillEffects, enabled) {
                 onUpdate { p -> p.copy(fullKillEffects = it) }
             }
     }

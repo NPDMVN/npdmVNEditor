@@ -14,8 +14,8 @@ android {
         applicationId = "com.dmedit.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 16
-        versionName = "1.4.2"
+        versionCode = 19
+        versionName = "1.5.2"
         setProperty("archivesBaseName", "npdmVNEditor")
 
         ndk {

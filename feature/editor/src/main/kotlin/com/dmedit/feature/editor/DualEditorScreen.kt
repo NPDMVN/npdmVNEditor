@@ -222,7 +222,7 @@ fun DualEditorScreen(
                                     Icon(Icons.Default.History, contentDescription = bi("Khôi phục bản gốc", "Rollback original", lang))
                                 }
                             }
-                            IconButton(onClick = viewModel::requestSave, enabled = !state.isSaving && !state.isLoading) {
+                            IconButton(onClick = viewModel::requestSave, enabled = !state.readOnly && !state.isSaving && !state.isLoading) {
                                 Icon(
                                     imageVector = Icons.Default.Save,
                                     contentDescription = bi("Lưu (Ctrl+S)", "Save (Ctrl+S)", lang),
@@ -234,7 +234,7 @@ fun DualEditorScreen(
                             IconButton(onClick = viewModel::undo, enabled = state.canUndo && !state.isSaving) {
                                 Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = bi("Hoàn tác", "Undo", lang))
                             }
-                            IconButton(onClick = viewModel::requestSave, enabled = !state.isSaving && !state.isLoading) {
+                            IconButton(onClick = viewModel::requestSave, enabled = !state.readOnly && !state.isSaving && !state.isLoading) {
                                 Icon(
                                     imageVector = Icons.Default.Save,
                                     contentDescription = bi("Lưu", "Save", lang),
@@ -431,14 +431,14 @@ fun DualEditorScreen(
                         if (conflict.hasMovedBackupToRestore) {
                             Button(
                                 onClick = viewModel::restoreMovedNewFormat,
-                                enabled = !state.isRepairingFormat && !state.isSaving
+                                enabled = !state.readOnly && !state.isRepairingFormat && !state.isSaving
                             ) {
                                 Text(bi("Khôi phục .data.new", "Restore .data.new", lang))
                             }
                         } else if (conflict.hasRijConflict) {
                             Button(
                                 onClick = viewModel::switchToClassicSaveFormat,
-                                enabled = !state.isRepairingFormat && !state.isSaving
+                                enabled = !state.readOnly && !state.isRepairingFormat && !state.isSaving
                             ) {
                                 Text(bi("Tắt .data.new", "Disable .data.new", lang))
                             }

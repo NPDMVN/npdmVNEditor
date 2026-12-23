@@ -45,6 +45,7 @@ enum class EditorDisplayMode {
 data class EditorUiState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
+    val readOnly: Boolean = false,
     val isRepairingFormat: Boolean = false,
     val fileName: String = "",
     val filePath: String = "",
@@ -190,7 +191,8 @@ class DualEditorViewModel @Inject constructor(
                     else -> EditorDisplayMode.VISUAL
                 }
 
-                val keyWarning = if (codecId != "plain" && !hasKey) {
+                val readOnly = archivePath == null && openTarget?.installedGameVersion?.canWrite != true
+                val keyWarning = if (readOnly) com.dmedit.core.shell.readOnlyReason() else if (codecId != "plain" && !hasKey) {
                     bi("Codec '$codecId' chưa cấu hình khóa trong profile — đang mở ở chế độ raw.", "Missing key for $codecId. Opened in raw mode.")
                 } else null
 
@@ -214,6 +216,7 @@ class DualEditorViewModel @Inject constructor(
                         canUndo = docSession.canUndo,
                         canRedo = docSession.canRedo,
                         statusMessage = keyWarning,
+                        readOnly = readOnly,
                         revision = it.revision + 1
                     )
                 }
@@ -443,6 +446,7 @@ class DualEditorViewModel @Inject constructor(
     }
 
     fun requestSave() {
+        if (_uiState.value.readOnly) return
         flushEdits()
         val s = session ?: return
         if (_uiState.value.isSaving) return

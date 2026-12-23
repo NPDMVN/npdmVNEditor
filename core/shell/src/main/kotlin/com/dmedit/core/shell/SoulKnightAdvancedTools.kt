@@ -236,8 +236,8 @@ class SoulKnightAdvancedTools @Inject constructor(
                             lang
                         ),
                         detail = bi(
-                            "Khóa: ${badMats.joinToString(", ")} — nên xóa để tránh lệch kiểm tra máy chủ (BP, xu sự kiện hoặc nguyên liệu Tu Luyện Đại Sư chưa mở bán ở 8.8.1).",
-                            "Keys: ${badMats.joinToString(", ")} — remove to avoid server mismatch (BP, event coins, or unreleased 8.8.1 Master Advancement materials).",
+                            "Khóa: ${badMats.joinToString(", ")} — nên xóa để tránh lệch kiểm tra máy chủ (BP, xu sự kiện hoặc nguyên liệu Tu Luyện Đại Sư chưa mở bán ở 8.9.0).",
+                            "Keys: ${badMats.joinToString(", ")} — remove to avoid server mismatch (BP, event coins, or unreleased 8.9.0 Master Advancement materials).",
                             lang
                         ),
                         severity = HealthSeverity.WARNING,
@@ -275,8 +275,8 @@ class SoulKnightAdvancedTools @Inject constructor(
                     val reasons = mutableListOf<String>()
                     if (dupMythicCount > 0) reasons += bi("trùng $dupMythicCount bản ghi", "$dupMythicCount duplicate(s)", lang)
                     if (invalidMythicIds.isNotEmpty()) reasons += bi(
-                        "ID không tồn tại ở 8.8.1: ${invalidMythicIds.joinToString(", ")}",
-                        "invalid 8.8.1 ID(s): ${invalidMythicIds.joinToString(", ")}",
+                        "ID không tồn tại ở 8.9.0: ${invalidMythicIds.joinToString(", ")}",
+                        "invalid 8.9.0 ID(s): ${invalidMythicIds.joinToString(", ")}",
                         lang
                     )
                     items += SaveHealthItem(
@@ -286,8 +286,8 @@ class SoulKnightAdvancedTools @Inject constructor(
                             lang
                         ),
                         detail = bi(
-                            "Soul Knight 8.8.1 có đúng 28 vũ khí Thần thoại (ID 0..27) — nên chuẩn hóa loại trùng và xóa ID ảo.",
-                            "Soul Knight 8.8.1 has exactly 28 Mythic Weapons (IDs 0..27) — auto-repair deduplicates and strips phantom IDs.",
+                            "Soul Knight 8.9.0 có đúng 28 vũ khí Thần thoại (ID 0..27) — nên chuẩn hóa loại trùng và xóa ID ảo.",
+                            "Soul Knight 8.9.0 has exactly 28 Mythic Weapons (IDs 0..27) — auto-repair deduplicates and strips phantom IDs.",
                             lang
                         ),
                         severity = HealthSeverity.WARNING,
@@ -443,8 +443,8 @@ class SoulKnightAdvancedTools @Inject constructor(
                     items += SaveHealthItem(
                         title = bi("Sức chứa Đảo Điên vượt trần chuẩn game", "Escape storage exceeds legit game caps", lang),
                         detail = bi(
-                            "Hiện tại: Túi $bagSlots / Kho $whSlots / Két $safeSlots (mức nâng cấp hợp lệ 8.8.1: 70 / 320 / 2). App giữ nguyên để không làm mất vật phẩm đang nằm trong ô thừa.",
-                            "Current: Bag $bagSlots / Warehouse $whSlots / Safe $safeSlots (legit 8.8.1 max: 70 / 320 / 2). Kept untouched so stored items are never lost.",
+                            "Hiện tại: Túi $bagSlots / Kho $whSlots / Két $safeSlots (mức nâng cấp hợp lệ 8.9.0: 70 / 320 / 2). App giữ nguyên để không làm mất vật phẩm đang nằm trong ô thừa.",
+                            "Current: Bag $bagSlots / Warehouse $whSlots / Safe $safeSlots (legit 8.9.0 max: 70 / 320 / 2). Kept untouched so stored items are never lost.",
                             lang
                         ),
                         severity = HealthSeverity.WARNING,
@@ -453,7 +453,7 @@ class SoulKnightAdvancedTools @Inject constructor(
                 }
                 if (fixableReasons.isEmpty() && bagSlots <= 70 && whSlots <= 320 && safeSlots <= 2) {
                     items += SaveHealthItem(
-                        title = bi("Đảo Điên (${File(t.escapeSeasonFile).name}) chuẩn 8.8.1", "Escape Save (${File(t.escapeSeasonFile).name}) healthy (8.8.1)", lang),
+                        title = bi("Đảo Điên (${File(t.escapeSeasonFile).name}) chuẩn 8.9.0", "Escape Save (${File(t.escapeSeasonFile).name}) healthy (8.9.0)", lang),
                         detail = bi(
                             "Tiền sắt ($money), deathBox hợp lệ, sức chứa ($bagSlots/$whSlots/$safeSlots) trong trần chuẩn game.",
                             "Iron Money ($money), valid deathBox, and storage ($bagSlots/$whSlots/$safeSlots) within legit caps.",
@@ -471,13 +471,60 @@ class SoulKnightAdvancedTools @Inject constructor(
             }
         }
 
+        // Check 7: Soul Knight 8.9.0 ItemOwnershipAntiCheatData protected items
+        val weObj = t.weaponEvolutionFile?.let { path ->
+            val codec = if (isModernPath(path)) "sk_aes_v2" else "sk_des_default"
+            runCatching {
+                val raw = rootBackend.readBytes(path).getOrThrow()
+                json.parseToJsonElement(rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)) as? JsonObject
+            }.getOrNull()
+        }
+        val miscObj = t.miscFile?.let { path ->
+            val codec = if (isModernPath(path)) "sk_aes_v2" else "sk_des_default"
+            runCatching {
+                val raw = rootBackend.readBytes(path).getOrThrow()
+                json.parseToJsonElement(rustCore.decryptBytes(profile, codec, raw).toString(Charsets.UTF_8)) as? JsonObject
+            }.getOrNull()
+        }
+        val protectedFound = SoulKnightOwnershipProtection.detectProtectedItemsInSave(gameObj, weObj, miscObj)
+        if (protectedFound.isNotEmpty()) {
+            items += SaveHealthItem(
+                title = bi(
+                    "Phát hiện ${protectedFound.size} mục kiểm tra quyền sở hữu 8.9.0",
+                    "Detected ${protectedFound.size} Soul Knight 8.9.0 server-verified item(s)",
+                    lang
+                ),
+                detail = bi(
+                    "Gồm: ${protectedFound.joinToString(", ")}. Nếu bạn chưa sở hữu hợp lệ trên tài khoản Cloud, Soul Knight 8.9.0 (ItemOwnershipAntiCheat) có thể từ chối hoặc hoàn tác thú cưng khi đồng bộ trực tuyến.",
+                    "Items: ${protectedFound.joinToString(", ")}. If not legitimately owned on your Cloud account, Soul Knight 8.9.0 (ItemOwnershipAntiCheat) may reject them or reset your pet online.",
+                    lang
+                ),
+                severity = HealthSeverity.WARNING,
+                autoFixable = false
+            )
+        } else {
+            items += SaveHealthItem(
+                title = bi(
+                    "Không có mục xung đột kiểm tra quyền sở hữu 8.9.0",
+                    "No 8.9.0 server-verified item conflicts",
+                    lang
+                ),
+                detail = bi(
+                    "Không phát hiện 6 vật phẩm kiểm tra trực tuyến của sự kiện Thời Trang Rực Rỡ 8.9.0 trong save.",
+                    "None of the 6 online-verified 8.9.0 Shining Wardrobe items were found in this save.",
+                    lang
+                ),
+                severity = HealthSeverity.OK
+            )
+        }
+
         SaveHealthReport(uid = uid, items = items)
     }
 
     suspend fun repairSaveHealth(scan: QuickModScanResult): Result<SaveHealthRepairResult> = withContext(Dispatchers.IO) {
         runCatching {
-            check(scan.hasRoot) { "Cần quyền Root để sửa cấu trúc save" }
-            val bundle = loadSoulKnightBundle() ?: error("Không tải được profile Soul Knight")
+            check(scan.hasRoot) { bi("Cần quyền Root để sửa cấu trúc save", "Root access is required to repair save structure") }
+            val bundle = loadSoulKnightBundle() ?: error(bi("Không tải được profile Soul Knight", "Unable to load Soul Knight profile"))
             val profile = bundle.profile
             val t = scan.targets
 
@@ -521,7 +568,10 @@ class SoulKnightAdvancedTools @Inject constructor(
                         readPrefs = draft::read,
                         writePrefs = { path, bytes -> draft.put(path, bytes) }
                     ).getOrThrow()
-                    summary += "✓ Cân bằng game.data ↔ playerprefs.xml (${sync.updatedKeysCount} khóa)"
+                    summary += bi(
+                        "✓ Cân bằng game.data ↔ playerprefs.xml (${sync.updatedKeysCount} khóa)",
+                        "✓ Synced game.data ↔ playerprefs.xml (${sync.updatedKeysCount} key(s))"
+                    )
                 }
             }
 
@@ -575,7 +625,10 @@ class SoulKnightAdvancedTools @Inject constructor(
                     val minified = validateAndMinify(doc, fileName)
                     val encoded = encryptAndVerify(profile, codec, minified, raw, fileName)
                     draft.put(t.itemFile, encoded)
-                    summary += "✓ Đã làm sạch kho đồ (BP/sự kiện/chưa phát hành), chuẩn hóa Thần thoại (0..27) & độ bền Trang sức = 100"
+                    summary += bi(
+                        "✓ Đã làm sạch kho đồ (BP/sự kiện/chưa phát hành), chuẩn hóa Thần thoại (0..27) & độ bền Trang sức = 100",
+                        "✓ Cleaned inventory (BP/event/unreleased), normalized Mythic Weapons (0..27) & Jewelry durability = 100"
+                    )
                 }
             }
 
@@ -615,7 +668,10 @@ class SoulKnightAdvancedTools @Inject constructor(
                     val minified = validateAndMinify(doc, fileName)
                     val encoded = encryptAndVerify(profile, codec, minified, raw, fileName)
                     draft.put(t.statisticFile, encoded)
-                    summary += "✓ Chuẩn hóa chỉ số tầng & \$type trong $fileName"
+                    summary += bi(
+                        "✓ Chuẩn hóa chỉ số tầng & \$type trong $fileName",
+                        "✓ Normalized floor stats & \$type metadata in $fileName"
+                    )
                 }
             }
 
@@ -634,7 +690,10 @@ class SoulKnightAdvancedTools @Inject constructor(
                         val minified = validateAndMinify(doc, fileName)
                         val encoded = encryptAndVerify(profile, codec, minified, raw, fileName)
                         draft.put(t.seasonFile, encoded)
-                        summary += "✓ Cân bằng cumulativeCoinCount ≥ coin trong $fileName"
+                        summary += bi(
+                            "✓ Cân bằng cumulativeCoinCount ≥ coin trong $fileName",
+                            "✓ Balanced cumulativeCoinCount ≥ coin in $fileName"
+                        )
                     }
                 }
             }
@@ -666,17 +725,25 @@ class SoulKnightAdvancedTools @Inject constructor(
                         val minified = validateAndMinify(doc, fileName)
                         val encoded = encryptAndVerify(profile, codec, minified, raw, fileName)
                         draft.put(t.escapeSeasonFile, encoded)
-                        summary += "✓ Chuẩn hóa deathBox & totalIronMoneyEarned trong $fileName"
+                        summary += bi(
+                            "✓ Chuẩn hóa deathBox & totalIronMoneyEarned trong $fileName",
+                            "✓ Normalized deathBox & totalIronMoneyEarned in $fileName"
+                        )
                     }
                 }
             }
 
             val fixedFiles = draft.files.size
-            val session = quickEngine.coordinator.commit(draft, "Sửa lỗi sức khỏe Save ($fixedFiles tệp)")
+            val session = quickEngine.coordinator.commit(
+                draft,
+                bi("Sửa lỗi sức khỏe Save ($fixedFiles tệp)", "Save Health Auto-Repair ($fixedFiles file(s))")
+            )
 
             SaveHealthRepairResult(
                 fixedFilesCount = fixedFiles,
-                summaryLines = summary.ifEmpty { listOf("✓ Save đã chuẩn cấu trúc, không cần sửa thêm!") },
+                summaryLines = summary.ifEmpty {
+                    listOf(bi("✓ Save đã chuẩn cấu trúc, không cần sửa thêm!", "✓ Save structure is already healthy!"))
+                },
                 rollbackSession = session
             )
         }
@@ -691,12 +758,12 @@ class SoulKnightAdvancedTools @Inject constructor(
         targetUid: String
     ): Result<UidCloneResult> = withContext(Dispatchers.IO) {
         runCatching {
-            check(scan.hasRoot) { "Cần quyền Root để chuyển UID" }
+            check(scan.hasRoot) { bi("Cần quyền Root để chuyển UID", "Root access is required to transfer UID") }
             check(targetUid == scan.selectedUid) { staleSaveMessage() }
-            require(sourceUid.isNotBlank() && targetUid.isNotBlank()) { "Cần chọn cả UID nguồn và UID đích" }
-            require(!sourceUid.equals(targetUid, ignoreCase = true)) { "UID nguồn và UID đích phải khác nhau" }
+            require(sourceUid.isNotBlank() && targetUid.isNotBlank()) { bi("Cần chọn cả UID nguồn và UID đích", "Both source and target UIDs are required") }
+            require(!sourceUid.equals(targetUid, ignoreCase = true)) { bi("UID nguồn và UID đích phải khác nhau", "Source and target UIDs must differ") }
 
-            val bundle = loadSoulKnightBundle() ?: error("Không tải được profile Soul Knight")
+            val bundle = loadSoulKnightBundle() ?: error(bi("Không tải được profile Soul Knight", "Unable to load Soul Knight profile"))
             val profile = bundle.profile
             val draft = quickEngine.coordinator.draft(scan)
 
@@ -713,11 +780,11 @@ class SoulKnightAdvancedTools @Inject constructor(
                 val targetPath = "${scan.filesDir}/$targetName"
                 var bytes = draft.read(entry.fullPath)
 
-                // Update embedded ChillyUid inside setting_<UID>_ if present
+                // Update embedded ChillyUid inside setting_<UID>_ and clear 8.9.0 account migration markers
                 if (base.equals("setting", ignoreCase = true)) {
                     val codec = if (isModernPath(entry.name)) "sk_aes_v2" else "sk_des_default"
                     val txt = rustCore.decryptBytes(profile, codec, bytes).toString(Charsets.UTF_8)
-                    val patched = rustCore.patchJsonPath(txt, "$.ChillyUid", JsonPrimitive(targetUid))
+                    val patched = sanitizeTransferredSettingJson(txt, targetUid)
                     val min = validateAndMinify(patched, targetName)
                     bytes = encryptAndVerify(profile, codec, min, bytes, targetName)
                 }
@@ -736,11 +803,17 @@ class SoulKnightAdvancedTools @Inject constructor(
                 readPrefs = draft::read,
                 writePrefs = { path, bytes -> draft.put(path, bytes) }
             ).getOrThrow()
-            logs += "✓ playerprefs.xml: sao chép ${prefsRes.updatedKeysCount} khóa gameplay (đã lọc bỏ token/tài khoản cũ)"
+            logs += bi(
+                "✓ playerprefs.xml: sao chép ${prefsRes.updatedKeysCount} khóa gameplay (đã lọc bỏ token/tài khoản cũ)",
+                "✓ playerprefs.xml: copied ${prefsRes.updatedKeysCount} gameplay key(s) (stripped old tokens/account data)"
+            )
 
             quickEngine.syncStagedGame(draft, profile)
             val copied = draft.files.count { it.path != scan.targets.prefsFile }
-            val session = quickEngine.coordinator.commit(draft, "Chuyển Save UID $sourceUid → $targetUid ($copied tệp)")
+            val session = quickEngine.coordinator.commit(
+                draft,
+                bi("Chuyển Save UID $sourceUid → $targetUid ($copied tệp)", "Transfer Save UID $sourceUid → $targetUid ($copied file(s))")
+            )
 
             UidCloneResult(
                 copiedFilesCount = copied,
@@ -759,12 +832,12 @@ class SoulKnightAdvancedTools @Inject constructor(
         targetUid: String
     ): Result<UidCloneResult> = withContext(Dispatchers.IO) {
         runCatching {
-            check(scan.hasRoot) { "Cần quyền Root để nhập .skdb sang UID" }
+            check(scan.hasRoot) { bi("Cần quyền Root để nhập .skdb sang UID", "Root access is required to import .skdb to UID") }
             check(targetUid == scan.selectedUid) { staleSaveMessage() }
-            require(targetUid.isNotBlank()) { "Cần UID tài khoản đích đang đăng nhập" }
-            require(skdbArchive.exists()) { "Không tìm thấy tệp sao lưu: ${skdbArchive.name}" }
+            require(targetUid.isNotBlank()) { bi("Cần UID tài khoản đích đang đăng nhập", "Signed-in target UID is required") }
+            require(skdbArchive.exists()) { bi("Không tìm thấy tệp sao lưu: ${skdbArchive.name}", "Backup archive not found: ${skdbArchive.name}") }
 
-            val bundle = loadSoulKnightBundle() ?: error("Không tải được profile Soul Knight")
+            val bundle = loadSoulKnightBundle() ?: error(bi("Không tải được profile Soul Knight", "Unable to load Soul Knight profile"))
             val profile = bundle.profile
             val draft = quickEngine.coordinator.draft(scan)
 
@@ -800,11 +873,16 @@ class SoulKnightAdvancedTools @Inject constructor(
                     val targetName: String? = when {
                         name.equals("game.data", ignoreCase = true) -> scan.targets.gameFile?.let { File(it).name } ?: "game.data"
                         else -> {
-                            val matched = SoulKnightQuickPatchEngine.matchUidShardFile(name)
-                            if (matched != null && (detectedSourceUid.isEmpty() || matched.second.equals(detectedSourceUid, ignoreCase = true))) {
-                                "${matched.first}_${targetUid}_${matched.third}"
+                            val shared = matchSharedShardFile(name)
+                            if (shared != null) {
+                                "${shared.first}_${targetUid}_${shared.second}"
                             } else {
-                                null // Skip unrelated/default shadow files inside archive!
+                                val matched = SoulKnightQuickPatchEngine.matchUidShardFile(name)
+                                if (matched != null && (detectedSourceUid.isEmpty() || matched.second.equals(detectedSourceUid, ignoreCase = true))) {
+                                    "${matched.first}_${targetUid}_${matched.third}"
+                                } else {
+                                    null // Skip unrelated/default shadow files inside archive!
+                                }
                             }
                         }
                     }
@@ -816,7 +894,7 @@ class SoulKnightAdvancedTools @Inject constructor(
                     if (targetName.startsWith("setting_", ignoreCase = true)) {
                         val codec = if (isModernPath(targetName)) "sk_aes_v2" else "sk_des_default"
                         val txt = rustCore.decryptBytes(profile, codec, bytes).toString(Charsets.UTF_8)
-                        val patched = rustCore.patchJsonPath(txt, "$.ChillyUid", JsonPrimitive(targetUid))
+                        val patched = sanitizeTransferredSettingJson(txt, targetUid)
                         val min = validateAndMinify(patched, targetName)
                         bytes = encryptAndVerify(profile, codec, min, bytes, targetName)
                     }
@@ -835,11 +913,17 @@ class SoulKnightAdvancedTools @Inject constructor(
                     readPrefs = draft::read,
                     writePrefs = { path, bytes -> draft.put(path, bytes) }
                 ).getOrThrow() else PlayerPrefsSyncResult(0, emptyList(), "")
-                if (prefsBytes != null) logs += "✓ playerprefs.xml: nạp ${prefsRes.updatedKeysCount} khóa từ ${skdbArchive.name} sang UID $targetUid (đã lọc bỏ tài khoản cũ)"
+                if (prefsBytes != null) logs += bi(
+                    "✓ playerprefs.xml: nạp ${prefsRes.updatedKeysCount} khóa từ ${skdbArchive.name} sang UID $targetUid (đã lọc bỏ tài khoản cũ)",
+                    "✓ playerprefs.xml: imported ${prefsRes.updatedKeysCount} key(s) from ${skdbArchive.name} into UID $targetUid (old account stripped)"
+                )
 
                 quickEngine.syncStagedGame(draft, profile)
                 val copied = draft.files.count { it.path != scan.targets.prefsFile }
-                val session = quickEngine.coordinator.commit(draft, "Nhập ${skdbArchive.name} → UID $targetUid ($copied tệp)")
+                val session = quickEngine.coordinator.commit(
+                    draft,
+                    bi("Nhập ${skdbArchive.name} → UID $targetUid ($copied tệp)", "Import ${skdbArchive.name} → UID $targetUid ($copied file(s))")
+                )
 
                 UidCloneResult(
                     copiedFilesCount = copied,
@@ -860,8 +944,8 @@ class SoulKnightAdvancedTools @Inject constructor(
     // =========================================================================
     suspend fun extractPresetsFromLiveSave(scan: QuickModScanResult): Result<PresetExtractResult> = withContext(Dispatchers.IO) {
         runCatching {
-            check(scan.hasRoot) { "Cần quyền Root để quét dữ liệu save trên máy" }
-            val bundle = loadSoulKnightBundle() ?: error("Không tải được profile Soul Knight")
+            check(scan.hasRoot) { bi("Cần quyền Root để quét dữ liệu save trên máy", "Root access is required to scan local saves") }
+            val bundle = loadSoulKnightBundle() ?: error(bi("Không tải được profile Soul Knight", "Unable to load Soul Knight profile"))
             val profile = bundle.profile
             val t = scan.targets
 
@@ -1092,7 +1176,7 @@ class SoulKnightAdvancedTools @Inject constructor(
                 }
             }
 
-            check(extracted.isNotEmpty()) { "Không trích xuất được vật phẩm mới nào từ save hiện tại" }
+            check(extracted.isNotEmpty()) { bi("Không trích xuất được vật phẩm mới nào từ save hiện tại", "No new items could be extracted from current saves") }
             val info = profileRepository.savePresetOverrideMap(profile.id, extracted).getOrThrow()
             PresetExtractResult(
                 extractedGroups = extracted.size,
@@ -1105,7 +1189,7 @@ class SoulKnightAdvancedTools @Inject constructor(
 
     private fun validateAndMinify(doc: String, label: String): String {
         val valRes = rustCore.validateContent(doc, DataFormat.JSON)
-        check(valRes.isValid) { "Kiểm tra cấu trúc JSON thất bại cho $label: ${valRes.errorMessage}" }
+        check(valRes.isValid) { bi("Kiểm tra cấu trúc JSON thất bại cho $label: ${valRes.errorMessage}", "JSON validation failed for $label: ${valRes.errorMessage}") }
         return rustCore.minifyJson(doc).getOrThrow()
     }
 
@@ -1120,7 +1204,7 @@ class SoulKnightAdvancedTools @Inject constructor(
         val encoded = rustCore.encryptBytes(profile, codec, plainBytes, originalRaw)
         val decodedCheck = rustCore.decryptBytes(profile, codec, encoded)
         check(decodedCheck.contentEquals(plainBytes)) {
-            "Kiểm chứng mã hóa ngược thất bại cho $label ($codec)!"
+            bi("Kiểm chứng mã hóa ngược thất bại cho $label ($codec)!", "Round-trip encryption verification failed for $label ($codec)!")
         }
         return encoded
     }
@@ -1129,10 +1213,32 @@ class SoulKnightAdvancedTools @Inject constructor(
         return profileRepository.getSoulKnightBundle()
     }
 
+    private fun sanitizeTransferredSettingJson(rawJson: String, targetUid: String): String {
+        val parsed = runCatching { json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
+        if (parsed != null) {
+            val cleaned = LinkedHashMap<String, JsonElement>(parsed)
+            cleaned["ChillyUid"] = JsonPrimitive(targetUid)
+            cleaned.remove("LocalSaveMigratedPid")
+            cleaned.remove("LocalSaveMigrationTransactionId")
+            return JsonObject(cleaned).toString()
+        }
+        return rustCore.patchJsonPath(rawJson, "$.ChillyUid", JsonPrimitive(targetUid))
+    }
+
     private fun isModernPath(path: String): Boolean =
         path.endsWith(".data.new", ignoreCase = true) || path.endsWith(".data.rij", ignoreCase = true)
 
     companion object {
+        private val SHARED_SHARD_FILE_REGEX = Regex(
+            "^([a-z0-9_]+)_SHARED_(\\.data(?:\\.(?:new|rij))?)$",
+            RegexOption.IGNORE_CASE
+        )
+
+        internal fun matchSharedShardFile(name: String): Pair<String, String>? {
+            val m = SHARED_SHARD_FILE_REGEX.matchEntire(name) ?: return null
+            return m.groupValues[1] to m.groupValues[2]
+        }
+
         private val UNRELEASED_MASTER_MAT_REGEX =
             Regex("^material_c\\d+_(?:master_insight|master_inspiration|mentor_wish)$")
 

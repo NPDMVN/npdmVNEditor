@@ -4,6 +4,10 @@
   "displayName": "Soul Knight",
   "developer": "ChillyRoom",
   "engine": "unity",
+  "supportedGameVersion": "8.9.0",
+  "supportedVersionCodes": [
+    80900
+  ],
   "packages": [
     "com.ChillyRoom.DungeonShooter",
     "com.ChillyRoom.DungeonShooter.vn",
@@ -250,7 +254,7 @@
       "activeShopReceiptMarkers",
       "KrppCountedOrderIds"
     ],
-    "accountSuffixRegex": "_(\\d+|LOCAL)_?\\.data(\\.new)?$"
+    "accountSuffixRegex": "_(pid_[A-Za-z0-9]+_\\d+|\\d+|LOCAL)_?\\.data(\\.new|\\.rij)?$"
   },
   "features": {
     "accountClear": true,

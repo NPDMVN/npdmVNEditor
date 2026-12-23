@@ -110,7 +110,10 @@ class AdaptiveRootProber @Inject constructor(
                 androidRelease = Build.VERSION.RELEASE ?: "",
                 activeUserId = userId,
                 sharedFolderPath = sharedFolder,
-                diagnosticMessage = "Root sẵn sàng ($variant | kernel=$kernelArch | ${toybox.source}$helperTag)"
+                diagnosticMessage = bi(
+                    "Root sẵn sàng ($variant | kernel=$kernelArch | ${toybox.source}$helperTag)",
+                    "Root ready ($variant | kernel=$kernelArch | ${toybox.source}$helperTag)"
+                )
             )
             cachedInfo
         }
@@ -123,7 +126,12 @@ class AdaptiveRootProber @Inject constructor(
         } ?: return@withContext ShellExecResult(
             exitCode = -1,
             stdout = emptyList(),
-            stderr = listOf("Root shell chưa được cấp quyền. Hãy bật Root trong cài đặt LDPlayer.")
+            stderr = listOf(
+                bi(
+                    "Root shell chưa được cấp quyền. Hãy bật Root trong cài đặt LDPlayer.",
+                    "Root shell not granted. Enable Root in LDPlayer Settings."
+                )
+            )
         )
         runOnShell(shell, command)
     }
@@ -172,7 +180,10 @@ class AdaptiveRootProber @Inject constructor(
             }.onFailure { errors += "$suPath: ${it.message}" }
         }
 
-        val hint = "Không thể lấy quyền Root. Nếu bạn dùng LDPlayer: mở Cài đặt LDPlayer → Khác → Bật 'Quyền Root' rồi khởi động lại giả lập. (${errors.joinToString("; ")})"
+        val hint = bi(
+            "Không thể lấy quyền Root. Nếu bạn dùng LDPlayer: mở Cài đặt LDPlayer → Khác → Bật 'Quyền Root' rồi khởi động lại giả lập. (${errors.joinToString("; ")})",
+            "Unable to obtain Root access. On LDPlayer: open LDPlayer Settings → Other → Enable 'Root permission' and restart the emulator. (${errors.joinToString("; ")})"
+        )
         return Triple(null, SuVariant.UNAVAILABLE, hint)
     }
 

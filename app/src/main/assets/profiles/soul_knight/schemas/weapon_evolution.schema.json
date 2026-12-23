@@ -3,28 +3,28 @@
   "id": "sk_weapon_evolution",
   "titleEn": "Soul Knight — Weapon evolution & skins",
   "title": "Soul Knight — Tiến hóa & Skin Vũ khí (weapon_evolution_data)",
-  "descriptionEn": "Unlock and upgrade 182 evolving weapons and their skins for 8.8.1.",
-  "description": "Mở khóa & nâng cấp hàng loạt 182 vũ khí tiến hóa cùng toàn bộ Skin vũ khí chuẩn 8.8.1.",
+  "descriptionEn": "Unlock and upgrade 190 evolving weapons and their skins for 8.9.0.",
+  "description": "Mở khóa & nâng cấp hàng loạt 190 vũ khí tiến hóa cùng toàn bộ Skin vũ khí chuẩn 8.9.0.",
   "catalogRef": "catalogs/items_vi_en.json",
-  "presetRef": "presets/full_resources_80810.json",
+  "presetRef": "presets/full_resources_80900.json",
   "sections": [
     {
       "id": "evolutions",
-      "titleEn": "Weapon evolution & skins (182)",
-      "title": "Tiến hóa & Skin vũ khí (182)",
+      "titleEn": "Weapon evolution & skins (190)",
+      "title": "Tiến hóa & Skin vũ khí (190)",
       "fields": [
         {
           "type": "preset_action",
           "id": "weapon_evolutions_full",
-          "labelEn": "Add 182 evolving weapons and their skins",
-          "label": "Nạp Full 182 Vũ khí Tiến hóa & Skin vũ khí ($.weapons)",
+          "labelEn": "Add 190 evolving weapons and their skins",
+          "label": "Nạp Full 190 Vũ khí Tiến hóa & Skin vũ khí ($.weapons)",
           "jsonPath": "$.weapons",
-          "descriptionEn": "Merge the 182 evolution records and UnlockedSkins from the 8.8.1 pack, replacing lower levels.",
-          "description": "Gộp toàn bộ 182 bản ghi tiến hóa và UnlockedSkins từ dữ liệu đầy đủ 8.8.1 (ghi đè cấp thấp bằng bản đầy đủ).",
+          "descriptionEn": "Merge the 190 evolution records and UnlockedSkins from the 8.9.0 pack, replacing lower levels.",
+          "description": "Gộp toàn bộ 190 bản ghi tiến hóa và UnlockedSkins từ dữ liệu đầy đủ 8.9.0 (ghi đè cấp thấp bằng bản đầy đủ).",
           "presetKey": "weapon_evolutions_all",
           "overwriteExisting": true,
-          "buttonLabelEn": "Unlock all 182 weapons and skins",
-          "buttonLabel": "Mở khóa Full 182 Vũ khí & Skin"
+          "buttonLabelEn": "Unlock all 190 weapons and skins",
+          "buttonLabel": "Mở khóa Full 190 Vũ khí & Skin"
         },
         {
           "type": "number_stepper",
