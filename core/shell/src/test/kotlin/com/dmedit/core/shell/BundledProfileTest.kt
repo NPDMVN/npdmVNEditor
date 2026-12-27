@@ -35,7 +35,12 @@ class BundledProfileTest {
 
         val preset = read(dir.resolve("presets/full_resources_80900.json")).jsonObject
         val items = read(dir.resolve("catalogs/items_vi_en.json")).jsonObject.getValue("items").jsonObject
-        assertEquals(33, preset.size)
+        assertEquals(34, preset.size)
+        val escLegacy = preset.getValue("escape_heroes_legacy").jsonArray
+        assertEquals(41, escLegacy.size)
+        assertTrue(escLegacy.all { it is JsonPrimitive && it.isString })
+        assertEquals(JsonPrimitive("Ranger"), escLegacy.first())
+        assertEquals(JsonPrimitive("LadyChef"), escLegacy.last())
         assertEquals(1083, preset.getValue("forge_weapons_all").jsonObject.size)
         assertEquals(294, preset.getValue("blueprints_modern").jsonObject.size)
         assertEquals(294, preset.getValue("blueprints_legacy").jsonObject.size)

@@ -972,7 +972,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
 
                     if (escPath != null) {
                         val fileName = File(escPath).name
-                        val codec = if (isModernPath(escPath)) "sk_aes_v2" else "sk_des_default"
+                        val isModern = isModernPath(escPath)
+                        val codec = if (isModern) "sk_aes_v2" else "sk_des_default"
 
                         val raw = if (shouldAutoCreate) ByteArray(0) else batch.read(escPath)
                         val source = if (shouldAutoCreate) {
@@ -1013,7 +1014,8 @@ class SoulKnightQuickPatchEngine @Inject constructor(
                             escBeacons?.let { p ->
                                 patch.merge("$.activatedBeacons", p, overwriteExisting = false)
                             }
-                            val escHeroes = presets["escape_heroes_all"]
+                            val escHeroesKey = if (isModern) "escape_heroes_all" else "escape_heroes_legacy"
+                            val escHeroes = presets[escHeroesKey] ?: presets["escape_heroes_all"]
                             escHeroes?.let { p ->
                                 patch.merge("$.unlockedHeroes", p, overwriteExisting = false)
                                 patch.merge("$.rescuedHeroes", p, overwriteExisting = false)

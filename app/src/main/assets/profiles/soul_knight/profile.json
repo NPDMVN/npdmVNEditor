@@ -13,6 +13,10 @@
     "com.ChillyRoom.DungeonShooter.vn",
     "com.chillyroom.dungeonshooter.kt"
   ],
+  "iosBundleIds": [
+    "com.ChillyRoom.DungeonShooter",
+    "com.ChillyRoom.DungeonShooter.ios.vn"
+  ],
   "paths": {
     "filesDir": "files",
     "sharedPrefs": "shared_prefs/{package}.v2.playerprefs.xml"

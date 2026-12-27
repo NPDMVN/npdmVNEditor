@@ -13,7 +13,11 @@ pub struct GameProfile {
     #[serde(default = "default_engine")]
     pub engine: String,
     #[serde(default)]
+    pub supported_game_version: Option<String>,
+    #[serde(default)]
     pub packages: Vec<String>,
+    #[serde(default)]
+    pub ios_bundle_ids: Vec<String>,
     #[serde(default)]
     pub paths: GamePaths,
     #[serde(default)]

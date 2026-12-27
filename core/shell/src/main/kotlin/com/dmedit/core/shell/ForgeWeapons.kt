@@ -23,7 +23,10 @@ fun JsonObject.withForgeWeapons(preset: JsonObject): JsonObject {
     val weapons = stats.child("WeaponGameStatisticData")
     val updated = buildJsonObject {
         put("\$type", "GameStatisticSystem.WeaponGameStatisticData")
-        weapons.forEach { (key, value) -> if (key != "\$type") put(key, value) }
+        weapons.forEach { (key, value) -> if (key != "\$type" && key != "_weaponUsedTimes") put(key, value) }
+        for (extra in listOf("_weaponBuiltTimes", "_weaponEatTimes", "_weaponFusionTimes", "_weaponItemTimes")) {
+            if (extra !in weapons) put(extra, JsonObject(emptyMap()))
+        }
         put("_weaponUsedTimes", weapons.counts("_weaponUsedTimes"))
     }
     return JsonObject(this + mapOf(

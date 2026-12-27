@@ -1,0 +1,74 @@
+name: Deploy npdmVNEditor iOS Web (GitHub Pages)
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "web-ios/**"
+      - "rust/crates/dmedit-core/**"
+      - "rust/crates/dmedit-wasm/**"
+      - "app/src/main/assets/profiles/soul_knight/**"
+      - ".github/workflows/deploy-web-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust + wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-bindgen-cli 0.2.131
+        run: |
+          curl -sSL https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.131/wasm-bindgen-0.2.131-x86_64-unknown-linux-musl.tar.gz | tar -xz -C /tmp
+          sudo mv /tmp/wasm-bindgen-0.2.131-x86_64-unknown-linux-musl/wasm-bindgen /usr/local/bin/
+          wasm-bindgen --version
+
+      - name: Build dmedit-wasm
+        working-directory: rust
+        run: |
+          RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo build -p dmedit-wasm --release --target wasm32-unknown-unknown --locked
+          mkdir -p ../web-ios/src/wasm
+          wasm-bindgen --target web --out-dir ../web-ios/src/wasm --out-name dmedit_wasm target/wasm32-unknown-unknown/release/dmedit_wasm.wasm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web-ios/package-lock.json
+
+      - name: Build web-ios PWA
+        working-directory: web-ios
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web-ios/dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

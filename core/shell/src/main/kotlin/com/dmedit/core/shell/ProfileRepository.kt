@@ -239,7 +239,8 @@ class ProfileRepository @Inject constructor(
         )
         private val STRING_ARRAY_GROUPS = setOf(
             "item_unlock_all", "mode_unlock_recorded_events",
-            "escape_scenes_all", "escape_beacons_all", "escape_npcs_all", "escape_craft_blueprints_all"
+            "escape_scenes_all", "escape_beacons_all", "escape_heroes_legacy",
+            "escape_npcs_all", "escape_craft_blueprints_all"
         )
 
         internal fun validateAndPreviewPresetImport(
@@ -275,8 +276,8 @@ class ProfileRepository @Inject constructor(
                     }
                 } else {
                     warnings += bi(
-                        "Nhóm mở rộng mới '$groupKey' không nằm trong 33 nhóm chuẩn (vẫn giữ nguyên).",
-                        "Unknown group '$groupKey' is outside the 33 standard groups (kept as-is).",
+                        "Nhóm mở rộng mới '$groupKey' không nằm trong 34 nhóm chuẩn (vẫn giữ nguyên).",
+                        "Unknown group '$groupKey' is outside the 34 standard groups (kept as-is).",
                         lang
                     )
                 }

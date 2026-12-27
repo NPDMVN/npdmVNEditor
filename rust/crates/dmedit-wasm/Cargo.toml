@@ -1,0 +1,14 @@
+[package]
+name = "dmedit-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+dmedit-core = { path = "../dmedit-core" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
+wasm-bindgen = "=0.2.131"

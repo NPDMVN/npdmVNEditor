@@ -12,6 +12,9 @@ class ForgeWeaponsTest {
         val stats = result.getValue("StatisticsData").jsonObject.getValue("WeaponGameStatisticData").jsonObject
         assertEquals("GameStatisticSystem.WeaponGameStatisticData", stats.getValue("\$type").jsonPrimitive.content)
         assertEquals("""{"a":8,"b":12}""", stats["_weaponUsedTimes"].toString())
+        for (extra in listOf("_weaponBuiltTimes", "_weaponEatTimes", "_weaponFusionTimes", "_weaponItemTimes")) {
+            assertEquals("{}", stats[extra].toString())
+        }
         assertEquals("""{"a":99,"b":12}""", result["object2ObtainTime"].toString())
         assertEquals(initial["other"], result["other"])
         assertEquals(result, result.withForgeWeapons(preset))

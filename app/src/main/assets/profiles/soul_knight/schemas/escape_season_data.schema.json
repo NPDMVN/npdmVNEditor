@@ -153,6 +153,7 @@
           "descriptionEn": "Unlock all rescue heroes with IDs 1 through 41.",
           "description": "Mở toàn bộ 41 tướng giải cứu (ID 1..41).",
           "presetKey": "escape_heroes_all",
+          "legacyPresetKey": "escape_heroes_legacy",
           "overwriteExisting": false,
           "buttonLabelEn": "Unlock all 41 heroes",
           "buttonLabel": "Mở Full 41 Tướng"
@@ -166,6 +167,7 @@
           "descriptionEn": "Match rescuedHeroes to the 41 entries in unlockedHeroes.",
           "description": "Đồng bộ danh sách 41 tướng đã giải cứu (ID 1..41) khớp với unlockedHeroes.",
           "presetKey": "escape_heroes_all",
+          "legacyPresetKey": "escape_heroes_legacy",
           "overwriteExisting": false,
           "buttonLabelEn": "Sync rescued heroes",
           "buttonLabel": "Đồng bộ 41 Tướng giải cứu"

@@ -4,6 +4,7 @@ members = [
     "crates/dmedit-core",
     "crates/dmedit-jni",
     "crates/dmedit-root-helper",
+    "crates/dmedit-wasm",
 ]
 
 [workspace.package]

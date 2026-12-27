@@ -17,6 +17,9 @@ pub enum DmeditError {
     #[error("ABX binary XML error: {0}")]
     Abx(String),
 
+    #[error("Apple Plist error: {0}")]
+    Plist(String),
+
     #[error("Backup archive error: {0}")]
     Backup(String),
 

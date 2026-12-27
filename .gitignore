@@ -14,6 +14,13 @@
 # Rust build artifacts
 /rust/target/
 
+# Web iOS PWA generated artifacts
+/web-ios/node_modules/
+/web-ios/dist/
+/web-ios/src/wasm/
+/web-ios/public/data/
+/web-ios/public/icon-192.png
+
 # Signing keys & secrets
 *.keystore
 *.jks
